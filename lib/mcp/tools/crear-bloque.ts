@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { dateOnlyString } from "@/lib/date";
-import { kgALb } from "@/lib/mcp/units";
+import { incrementoLb } from "@/lib/mcp/units";
 import { ErrorAccionable } from "./ajustar-semana";
 
 const REPS_MIN_FISIO = 10;
@@ -222,7 +222,7 @@ export async function crearBloque(
           reps_max: te.repsMax,
           rir_objetivo: te.rirObjetivo,
           descanso_seg: te.descansoSeg,
-          incremento_minimo_lb: kgALb(te.exercise.incrementoMinimoKg),
+          incremento_minimo_lb: incrementoLb(te.exercise),
           nota: te.notas,
         })),
       })),

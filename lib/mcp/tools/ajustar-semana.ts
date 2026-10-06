@@ -3,7 +3,7 @@ import { SET_NO_CALENTAMIENTO } from "@/lib/logic/volumen";
 import { enCiclo } from "@/lib/logic/week-cycle";
 import { resolveWeekPlan } from "@/lib/logic/week-plan";
 import { resolveWeekOverride } from "@/lib/logic/week-resolve";
-import { ajustarAIncremento, kgALb } from "@/lib/mcp/units";
+import { ajustarAIncremento, incrementoLb, kgALb } from "@/lib/mcp/units";
 
 export interface EjercicioPrescrito {
   ejercicio_id: string;
@@ -130,7 +130,7 @@ export async function ajustarSemana(
         pesoObjetivoKg = pesoKg;
         if (ajustado) {
           advertencias.push(
-            `${ejercicio.nombre}: ${e.peso_objetivo_lb} lb no es múltiplo del incremento del equipo (${kgALb(ejercicio.incrementoMinimoKg)} lb). Se guardó ${pesoLb} lb.`
+            `${ejercicio.nombre}: ${e.peso_objetivo_lb} lb no es múltiplo del incremento del equipo (${incrementoLb(ejercicio)} lb). Se guardó ${pesoLb} lb.`
           );
         }
       }

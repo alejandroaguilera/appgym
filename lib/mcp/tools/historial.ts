@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { localDayString, dateOnlyString, localDateRangeBounds } from "@/lib/date";
 import { sumVolumenKg } from "@/lib/logic/volumen";
 import { resolveCycleForDate } from "@/lib/logic/week-cycle";
-import { kgALb } from "@/lib/mcp/units";
+import { incrementoLb, kgALb } from "@/lib/mcp/units";
 
 // Techo de sesiones por respuesta. No es un límite de la base sino de lo que
 // cabe razonablemente en una respuesta de herramienta; al alcanzarlo se dice
@@ -62,7 +62,7 @@ export async function historial(
           include: {
             templateExercises: {
               orderBy: { orden: "asc" },
-              include: { exercise: { select: { nombre: true, incrementoMinimoKg: true } } },
+              include: { exercise: { select: { nombre: true, equipo: true, incrementoMinimoKg: true } } },
             },
           },
         },
@@ -123,7 +123,7 @@ export async function historial(
           unidad_reps: te.unidadReps,
           rir_objetivo: te.rirObjetivo,
           descanso_seg: te.descansoSeg,
-          incremento_minimo_lb: kgALb(te.exercise.incrementoMinimoKg),
+          incremento_minimo_lb: incrementoLb(te.exercise),
           es_opcional: te.esOpcional,
           // La prescripción de carga NO se guarda: la app la calcula por
           // doble progresión a partir de la última sesión. Esta nota es hoy

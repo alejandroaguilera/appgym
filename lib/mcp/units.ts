@@ -22,9 +22,16 @@ export function lbAKg(lb: number): number {
   return Math.round(lbToKg(lb) * 100) / 100;
 }
 
+// El incremento tal como lo ve el coach. Banda y peso corporal no tienen un
+// salto de carga: la columna guarda 5 lb sólo porque no admite null, y
+// reportar ese número invitaría a prescribir "+5 lb" en una plancha.
+export function incrementoLb(exercise: { equipo: string; incrementoMinimoKg: number }): number | null {
+  if (exercise.equipo === "PESO_CORPORAL" || exercise.equipo === "BANDA") return null;
+  return kgALb(exercise.incrementoMinimoKg);
+}
+
 // Una prescripción tiene que ser ejecutable: si el incremento mínimo del
-// ejercicio es 2.5 kg, pedir 47 lb (21.3 kg) es pedir un peso que no existe en
-// el rack. Se redondea en kg —donde vive el incremento— y se reporta el peso
+// ejercicio es 5 lb, pedir 47 lb es pedir un peso que no existe en el rack. Se redondea en kg —donde vive el incremento— y se reporta el peso
 // realmente aplicado para que el coach vea lo que quedó, no lo que pidió.
 export function ajustarAIncremento(lb: number, incrementoMinimoKg: number): {
   pesoKg: number;
@@ -35,10 +42,9 @@ export function ajustarAIncremento(lb: number, incrementoMinimoKg: number): {
   const pesoKg = Math.round(roundToIncrement(pedidoKg, incrementoMinimoKg) * 100) / 100;
   const pesoLb = kgALb(pesoKg);
   // El redondeo siempre ocurre, pero sólo se reporta cuando mueve el número lo
-  // suficiente para que se note en el rack. El incremento típico (2.5 kg) son
-  // 5.5 lb, así que NINGÚN peso redondo en libras cae justo en un múltiplo:
-  // sin este umbral, cada peso prescrito devolvería una advertencia de 0.1 lb
-  // y el coach aprendería a ignorarlas — justo lo contrario de para lo que
-  // existen.
+  // suficiente para que se note en el rack. Los incrementos guardan la
+  // conversión exacta de 5 o 10 lb, pero el peso se guarda a dos decimales de
+  // kg y vuelve con residuos de centésimas de libra: sin este umbral esos
+  // residuos dispararían advertencias que el coach aprendería a ignorar.
   return { pesoKg, pesoLb, ajustado: Math.abs(pesoLb - lb) >= 1 };
 }

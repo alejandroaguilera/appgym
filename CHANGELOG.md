@@ -248,3 +248,21 @@ completaba y la celebración no disparaba. Es el mismo bug que tuvo
 ventana, o `finalizadaEn` null con `iniciadaEn` en ventana) y lo usan
 `/api/today`, `week-summary` y la guarda de `ajustar_semana`. El `OR` es
 aditivo: nada de lo que ya contaba deja de contar.
+
+## Ronda 7 — Catálogo ampliado y en libras (2026-10-07)
+
+Encargo del coach (`ENCARGO-VPS-catalogo-ejercicios.md`). Todo va en una
+migración de datos, `20261007000000_catalogo_ampliado`, resuelta por nombre.
+
+- **26 ejercicios nuevos** (54 en total): los 22 del encargo (pecho pasa de 2 a
+  6) y la otra mitad de los cuatro combinados.
+- **Combinados separados.** "Sentadilla goblet o hack", "Prensa a una pierna o
+  step-up", "Jalón al pecho o dominada asistida" y "Crunch en polea o rueda
+  abdominal" mezclaban dos cargas en una sola serie histórica. La fila original
+  se renombra a la variante que realmente se usó (hack, prensa a una pierna,
+  jalón ancho, crunch en polea) y así conserva historial, PRs y plantillas.
+- **Incrementos en libras reales.** Se guardaban kilos redondos (2.5 kg = 5.5
+  lb), y redondear a eso guardaba 70 lb como 71.7. La columna sigue en kg pero
+  ahora guarda 5 o 10 lb exactos (mancuernas 10 por ser peso total, todo lo
+  demás 5). Banda y peso corporal salen del MCP con incremento `null`. Las
+  prescripciones ya guardadas se re-redondean al incremento nuevo.

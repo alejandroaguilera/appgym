@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { kgALb } from "@/lib/mcp/units";
+import { incrementoLb } from "@/lib/mcp/units";
 
 // SPEC §5.3. Existe porque las escrituras exigen `ejercicio_id` reales: sin
 // esto el coach tendría que adivinar ids o inventar nombres, y un nombre
@@ -34,7 +34,7 @@ export async function catalogoEjercicios(args: { busqueda?: string }) {
       unilateral: e.unilateral,
       // El salto de carga más chico que permite el equipo. Prescribir un peso
       // que no es múltiplo de esto es prescribir algo que no existe en el rack.
-      incremento_minimo_lb: kgALb(e.incrementoMinimoKg),
+      incremento_minimo_lb: incrementoLb(e),
     })),
   };
 }
