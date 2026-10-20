@@ -110,7 +110,7 @@ export function AccordionExerciseItem({
             )}
             {exercise.condicion && <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" />}
           </div>
-          <div className="truncate text-xs text-muted">
+          <div className="whitespace-normal break-words text-xs text-muted">
             {formatRepsRange(exercise)}
             {exercise.rirObjetivo != null ? ` · RIR ${exercise.rirObjetivo}` : ""} · descanso{" "}
             {formatDescanso(exercise.descansoSeg)}
