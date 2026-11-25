@@ -11,6 +11,8 @@ export const GRUPOS_MUSCULARES = [
   "hombro",
   "bíceps",
   "tríceps",
+  "antebrazo",
+  "trapecio",
   "cuádriceps",
   "isquiotibiales",
   "glúteo",
