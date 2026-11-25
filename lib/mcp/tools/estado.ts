@@ -3,6 +3,7 @@ import { localDayString, dateOnlyString, APP_TIME_ZONE } from "@/lib/date";
 import { SET_NO_CALENTAMIENTO } from "@/lib/logic/volumen";
 import { buildWeekSummary } from "@/lib/logic/week-summary";
 import { kgALb } from "@/lib/mcp/units";
+import { cerrarSesionesAbandonadas } from "@/lib/services/autoCloseSessions";
 
 const DIA_MS = 86_400_000;
 
@@ -24,6 +25,10 @@ export async function estado(atletaId: string) {
   const ahora = new Date();
   const hoy = localDayString(ahora);
 
+  // Antes de contar nada: las sesiones que quedaron abiertas se cierran aquí
+  // (Bloque 4, §2), para que sus series ya entren en los resúmenes de abajo.
+  const cierresAutomaticos = await cerrarSesionesAbandonadas(atletaId, ahora);
+
   const block = await prisma.block.findFirst({
     where: { atletaId, estado: "ACTIVO" },
     include: {
@@ -32,7 +37,7 @@ export async function estado(atletaId: string) {
     },
   });
 
-  const [ultimaSesion, sesionAbierta, ultimaMetrica, prsRecientes] = await Promise.all([
+  const [ultimaSesion, sesionAbierta, ultimaMetrica, prsRecientes, ultimaRecuperacion, sinRevisar, usuario] = await Promise.all([
     prisma.sessionLog.findFirst({
       where: { atletaId, estado: "COMPLETADA", archivadaEn: null, setLogs: { some: SET_NO_CALENTAMIENTO } },
       orderBy: { iniciadaEn: "desc" },
@@ -48,9 +53,31 @@ export async function estado(atletaId: string) {
       orderBy: { logradoEn: "desc" },
       include: { exercise: { select: { nombre: true } } },
     }),
+    prisma.sessionLog.findFirst({
+      where: { atletaId, estado: "COMPLETADA", archivadaEn: null, recuperacionPct: { not: null } },
+      orderBy: { iniciadaEn: "desc" },
+      select: { recuperacionPct: true, iniciadaEn: true },
+    }),
+    // Equivalencias que Alejandro decidió en el gym y el coach todavía no vio.
+    // Las suyas (origen COACH) nacen revisadas y no aparecen aquí.
+    prisma.equivalenciaEjercicio.findMany({
+      where: { atletaId, revisadaPorCoachEn: null, revocadaEn: null },
+      orderBy: { createdAt: "asc" },
+      include: {
+        exerciseOrigen: { select: { nombre: true } },
+        exerciseSustituto: { select: { nombre: true } },
+      },
+    }),
+    prisma.user.findUnique({ where: { id: atletaId }, select: { repsMinimasRestriccion: true } }),
   ]);
 
   const alertas: string[] = [];
+
+  if (sinRevisar.length > 0) {
+    alertas.push(
+      `${sinRevisar.length} equivalencia${sinRevisar.length === 1 ? " nueva" : "s nuevas"} sin revisar (ver equivalencias_sin_revisar). Revísalas o corrígelas con ajustar_equivalencia.`
+    );
+  }
 
   // Una sesión abierta sin cerrar de hace más de un día es casi siempre un
   // ejecutor que quedó a medias, y sus series no cuentan en ningún resumen.
@@ -72,6 +99,22 @@ export async function estado(atletaId: string) {
     alertas.push("No hay ninguna métrica corporal registrada.");
   }
 
+  const equivalenciasSinRevisar = sinRevisar.map((q) => ({
+    id: q.id,
+    fecha: localDayString(q.createdAt),
+    ejercicio_origen_id: q.exerciseOrigenId,
+    ejercicio_origen: q.exerciseOrigen.nombre,
+    sustituto_id: q.exerciseSustitutoId,
+    sustituto: q.exerciseSustituto?.nombre ?? null,
+    propuesta_fuera_de_catalogo: q.propuestaFueraCatalogo,
+    motivo: q.motivo,
+    // true = el ejercicio origen quedó NO DISPONIBLE: las escrituras lo rechazan.
+    permanente: q.permanente,
+    origen: q.origen,
+    pregunta_usuario: q.preguntaUsuario,
+    respuesta_ia: q.respuestaIa,
+  }));
+
   const base = {
     hoy,
     zona_horaria: APP_TIME_ZONE,
@@ -81,6 +124,23 @@ export async function estado(atletaId: string) {
       "Una semana es un ciclo de progreso (WeekCycle), no siete días: la semana N dura hasta que cada plantilla del bloque se completó una vez. Se identifica por numero_semana dentro del bloque.",
     regla_sesion_completada:
       "Una sesión cuenta solo si está COMPLETADA y tiene al menos una serie que no sea de calentamiento. Es la misma regla que usa la app en /api/today.",
+    convencion_de_pesos:
+      "Pesos de gimnasio en LIBRAS y TOTALES (dos mancuernas sumadas), EXCEPTO en ejercicios unilaterales (unilateral: true): ahí el peso y las reps son de UN lado y el volumen se cuenta doble.",
+    // null = sin restricción: ajustar_semana y crear_bloque no advierten nada
+    // por reps bajas. Alejandro la cambia en Perfil.
+    restriccion_reps_min: usuario?.repsMinimasRestriccion ?? null,
+    equivalencias_sin_revisar: equivalenciasSinRevisar,
+    // Sesiones que quedaron abiertas más de 12 h sin actividad y se cerraron
+    // solas en esta llamada: COMPLETADA si tenían series, ABANDONADA si no.
+    ...(cierresAutomaticos.length > 0
+      ? {
+          sesiones_cerradas_automaticamente: cierresAutomaticos.map((c) => ({
+            id: c.sessionLogId,
+            estado: c.estado,
+            finalizada_en: c.finalizadaEn.toISOString(),
+          })),
+        }
+      : {}),
   };
 
   if (!block) {
@@ -200,6 +260,16 @@ export async function estado(atletaId: string) {
           tiene_ajuste: tieneAjuste(cicloAbierto.numeroSemana),
         }
       : null,
+    // Score de recuperación del reloj (0-100) que Alejandro captura al cerrar
+    // cada sesión. Verde ≥ 67, amarillo 34-66, rojo ≤ 33. Sustituye a la
+    // energía 1-5 desde el Bloque 4.
+    recuperacion: {
+      ultima: ultimaRecuperacion
+        ? { pct: ultimaRecuperacion.recuperacionPct, fecha: localDayString(ultimaRecuperacion.iniciadaEn) }
+        : null,
+      promedio_semana_en_curso: resumenAbierto?.recuperacionPromedio ?? null,
+      promedio_semana_que_cerro: resumenCerrado?.recuperacionPromedio ?? null,
+    },
     semana_que_cerro: ultimoCerrado
       ? {
           numero: ultimoCerrado.numeroSemana,

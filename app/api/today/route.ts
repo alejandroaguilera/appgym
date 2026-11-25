@@ -8,10 +8,16 @@ import { resolveWeekPlan } from "@/lib/logic/week-plan";
 import { calcObjetivoHoy } from "@/lib/logic/objetivo-hoy";
 import { SET_NO_CALENTAMIENTO } from "@/lib/logic/volumen";
 import { localDayString } from "@/lib/date";
+import { cerrarSesionesAbandonadas } from "@/lib/services/autoCloseSessions";
+import { idsNoDisponibles } from "@/lib/logic/disponibilidad";
 
 export async function GET(req: NextRequest) {
   const atletaId = await getAthleteId();
   const requestedTemplateId = req.nextUrl.searchParams.get("sessionTemplateId");
+
+  // Antes de leer nada: una sesión olvidada abierta se cierra aquí, para que
+  // lo que sigue (qué está completado esta semana, cuál toca) ya la cuente.
+  await cerrarSesionesAbandonadas(atletaId);
 
   const block = await prisma.block.findFirst({
     where: { atletaId, estado: "ACTIVO" },
@@ -99,6 +105,18 @@ export async function GET(req: NextRequest) {
 
   const plan = resolveWeekPlan(sessionTemplate.templateExercises, prescripciones, override);
 
+  // Sustitutos prescritos, resueltos de una vez para que el ejecutor pueda
+  // sustituir sin red. Los que el gym no tiene (equivalencia permanente
+  // vigente) no se ofrecen: es justo lo que no se puede hacer.
+  const idsSustitutos = [...new Set(plan.flatMap((i) => i.sustitutosIds))];
+  const [ejerciciosSustitutos, noDisponibles] = await Promise.all([
+    idsSustitutos.length
+      ? prisma.exercise.findMany({ where: { id: { in: idsSustitutos } } })
+      : Promise.resolve([]),
+    idsNoDisponibles(atletaId),
+  ]);
+  const sustitutoPorId = new Map(ejerciciosSustitutos.map((e) => [e.id, e]));
+
   const exercises = await Promise.all(
     plan.map(async (item) => {
       const ultimaSesion = await prisma.setLog.findFirst({
@@ -127,10 +145,17 @@ export async function GET(req: NextRequest) {
             }
           : calcObjetivoHoy({
               ultimaSesionSetsTrabajo: ultimaSesionSets,
+              // repsMin/repsMax guardan el rango de la primera serie, que con
+              // rangos por serie es la de referencia para subir carga (§12).
               repsMin: item.repsMin,
               repsMax: item.repsMax,
-              rirObjetivo: item.rirObjetivo,
+              // El RIR contra el que se mide la primera serie es el suyo.
+              rirObjetivo:
+                item.repsPorSerie.length > 0 && item.rirPorSerie.length > 0
+                  ? item.rirPorSerie[0]
+                  : item.rirObjetivo,
               incrementoMinimoKg: item.exercise.incrementoMinimoKg,
+              soloPrimeraSerie: item.repsPorSerie.length > 0,
             });
 
       return {
@@ -144,7 +169,28 @@ export async function GET(req: NextRequest) {
         repsMax: item.repsMax,
         unidadReps: item.unidadReps,
         rirObjetivo: item.rirObjetivo,
+        rirPorSerie: item.rirPorSerie,
+        repsPorSerie: item.repsPorSerie,
         descansoSeg: item.descansoSeg,
+        descansoMaxSeg: item.descansoMaxSeg,
+        calentamientosMin: item.calentamientosMin,
+        calentamientosMax: item.calentamientosMax,
+        tecnicaUltimaSerie: item.tecnicaUltimaSerie,
+        agrupacion: item.agrupacion,
+        videoUrl: item.exercise.videoUrl,
+        unilateral: item.exercise.unilateral,
+        sustitutos: item.sustitutosIds
+          .filter((id) => id !== item.exerciseId && !noDisponibles.has(id))
+          .map((id) => sustitutoPorId.get(id))
+          .filter((e): e is NonNullable<typeof e> => e != null)
+          .map((e) => ({
+            id: e.id,
+            nombre: e.nombre,
+            incrementoMinimoKg: e.incrementoMinimoKg,
+            grupoMuscularPrimario: e.grupoMuscularPrimario,
+            unilateral: e.unilateral,
+            videoUrl: e.videoUrl,
+          })),
         incrementoMinimoKg: item.exercise.incrementoMinimoKg,
         condicion: item.condicion,
         esOpcional: item.esOpcional,

@@ -22,7 +22,10 @@ export async function GET(req: NextRequest) {
     take: limit,
     include: {
       _count: { select: { setLogs: true } },
-      setLogs: { where: SET_NO_CALENTAMIENTO, select: { pesoKg: true, reps: true } },
+      setLogs: {
+        where: SET_NO_CALENTAMIENTO,
+        select: { pesoKg: true, reps: true, exercise: { select: { unilateral: true } } },
+      },
     },
   });
 

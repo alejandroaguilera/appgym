@@ -56,5 +56,18 @@ simulado, aproximado, o simplemente no construido. Se actualiza en cada ronda.
   depender del handoff manual del resumen.
 - Marcar el fin de un bloque: hoy los ciclos siguen contando más allá de
   `fechaFin` y no hay transición al bloque siguiente.
+- (Bloque 4, §14 — lo que el spec dejó fuera y cuándo volvería) Importar la
+  recuperación desde HealthKit o la app del reloj, si Alejandro deja de
+  capturarla 2+ semanas; pedirla al **inicio** para autorregular esa misma
+  sesión, si el coach lo decide; guardar el hilo completo del chat de
+  equivalencias, si resultan ambiguas al revisarlas; chat general con la IA;
+  reproductor de video embebido, si YouTube bloquea la apertura desde la PWA.
+- (Bloque 4, observaciones al implementar) El editor manual de bloques
+  (`/bloques/[id]`) conserva la prescripción Min-Max pero no tiene controles
+  para editarla: RIR por serie, calentamientos, sustitutos, técnicas y
+  superseries sólo se escriben por MCP. Un ejercicio sustituido en el ejecutor
+  deja las series ya registradas bajo el ejercicio anterior. `estado` decide
+  "tiene ajuste" sólo por la nota de la semana. Borrar una serie no renumera
+  las siguientes.
 - Este documento y `CHANGELOG.md` no se actualizan solos — recordar tocarlos
   al cerrar cada ronda futura.

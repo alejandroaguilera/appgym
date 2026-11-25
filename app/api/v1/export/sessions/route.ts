@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
     include: {
       setLogs: {
         orderBy: [{ exerciseId: "asc" }, { numeroSerie: "asc" }],
-        include: { exercise: { select: { nombre: true, grupoMuscularPrimario: true } } },
+        include: { exercise: { select: { nombre: true, grupoMuscularPrimario: true, unilateral: true } } },
       },
     },
   });
@@ -40,6 +40,7 @@ export async function GET(req: NextRequest) {
       finalizadaEn: s.finalizadaEn?.toISOString() ?? null,
       duracionActivaSeg: s.duracionActivaSeg,
       energia1a5: s.energia1a5,
+      recuperacionPct: s.recuperacionPct,
       suenoHorasPrevias: s.suenoHorasPrevias,
       notas: s.notas,
       volumenKg: sumVolumenKg(s.setLogs.filter((set) => set.tipo !== "CALENTAMIENTO")),
@@ -51,6 +52,9 @@ export async function GET(req: NextRequest) {
         reps: set.reps,
         rir: set.rir,
         tipo: set.tipo,
+        unilateral: set.exercise.unilateral,
+        repsExtra: set.repsExtra,
+        segundosExtra: set.segundosExtra,
         esPr: set.esPr,
       })),
     })),

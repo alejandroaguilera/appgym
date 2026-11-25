@@ -53,6 +53,21 @@ export async function discardSession(id: string): Promise<void> {
   await tx.done;
 }
 
+// Refleja en la copia local un cierre que hizo el SERVIDOR (cierre automático
+// de sesiones abandonadas, Bloque 4 §2). A propósito no encola nada en el
+// outbox: el servidor ya tiene ese estado, mandárselo de vuelta sería ruido —
+// y un evento rezagado más que podría pisar otra cosa.
+export async function aplicarCierreDelServidor(
+  id: string,
+  estado: "COMPLETADA" | "ABANDONADA",
+  finalizadaEn: Date | null
+): Promise<void> {
+  const db = await getDB();
+  const local = await db.get("sessionLogs", id);
+  if (!local || local.estado !== "EN_PROGRESO") return;
+  await db.put("sessionLogs", { ...local, estado, finalizadaEn });
+}
+
 export async function getSessionLog(id: string): Promise<SessionLogRecord | undefined> {
   const db = await getDB();
   return db.get("sessionLogs", id);

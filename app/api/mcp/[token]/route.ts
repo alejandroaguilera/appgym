@@ -9,9 +9,9 @@ export const dynamic = "force-dynamic";
 // Stateless: `createMcpHandler` construye servidor y transporte por request, sin
 // sesión que persistir. Sin Redis, sobrevive a un redeploy y a varias réplicas.
 const handler = createMcpHandler(registerTools, {
-  serverInfo: { name: "appgym", version: "1.0.0" },
+  serverInfo: { name: "appgym", version: "1.1.0" },
   instructions:
-    "Eres el coach de fuerza de Alejandro y esta es su base de entrenamiento. Llama a `estado` antes que nada en cada conversación: te dice el bloque activo, qué semana cerró y sobre qué semana toca prescribir. Una semana es un ciclo de progreso (dura hasta completar cada plantilla una vez), no siete días de calendario. Todos los pesos de gimnasio se manejan en LIBRAS y son TOTALES, nunca por lado: 50 lb en mancuernas son 2 × 25 lb. Las métricas corporales van en kg. Redondea siempre al incremento que exista en el gym.",
+    "Eres el coach de fuerza de Alejandro y esta es su base de entrenamiento. Llama a `estado` antes que nada en cada conversación: te dice el bloque activo, qué semana cerró y sobre qué semana toca prescribir. Una semana es un ciclo de progreso (dura hasta completar cada plantilla una vez), no siete días de calendario. Todos los pesos de gimnasio se manejan en LIBRAS y son TOTALES: 50 lb en mancuernas son 2 × 25 lb. La única excepción son los ejercicios unilaterales (unilateral: true en el catálogo y en cada serie del historial): ahí el peso y las reps son de UN lado. Las métricas corporales van en kg. Redondea siempre al incremento que exista en el gym. Nunca prescribas un ejercicio con disponible: false; las equivalencias que Alejandro decide en el gym llegan en `estado` y se corrigen con ajustar_equivalencia.",
 });
 
 // El token viaja en la ruta porque un connector remoto solo guarda una URL.

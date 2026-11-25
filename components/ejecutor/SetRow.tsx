@@ -1,45 +1,90 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Flame, Pencil, Trash2, X } from "lucide-react";
+import { Check, Pencil, Trash2, X } from "lucide-react";
 import { Stepper } from "@/components/ui/stepper";
 import { Chip } from "@/components/ui/chip";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 import { useUnidadPeso } from "@/lib/context/UnidadPesoContext";
 import { displayWeight, displayStep, toKg, unitSuffix } from "@/lib/units";
+import { formatRirValor, unidadRepsCorta } from "@/lib/format";
 import type { TipoSet } from "@/lib/db/types";
 
+// En un ejercicio unilateral se registra el peso de UN lado (Bloque 4, §8.3).
+// Rotularlo evita la duda de "¿pongo 20 o 40?" a media serie.
+function etiquetaPeso(sufijo: string, unilateral?: boolean): string {
+  return unilateral ? `${sufijo} por lado` : sufijo;
+}
+
+// El RIR 0 se llama "al fallo", que es como lo escribe el programa.
+function RirChips({ value, onChange }: { value: number | null; onChange: (v: number) => void }) {
+  return (
+    <div className="mt-1 flex gap-2">
+      {[0, 1, 2, 3, 4].map((n) => (
+        <Chip key={n} selected={value === n} onClick={() => onChange(n)} className={n === 0 ? "px-3" : undefined}>
+          {n === 0 ? "Fallo" : n}
+        </Chip>
+      ))}
+    </div>
+  );
+}
+
 interface ConfirmedSetRowProps {
-  numeroSerie: number;
+  // Lo que va en el círculo: "1", "C1" (calentamiento) o "↓1" (bajada).
+  etiqueta: string;
   pesoKg: number;
   reps: number;
   rir: number | null;
   tipo: TipoSet;
   esPr: boolean;
+  unidadReps?: "REPS" | "SEGUNDOS";
+  repsExtra?: number | null;
+  segundosExtra?: number | null;
   onEdit: () => void;
 }
 
 // Tocar una serie confirmada la abre para editar — reemplaza el patrón de
 // "deshacer con 10s de ventana": ahora se puede corregir cualquier serie
 // en cualquier momento, no solo justo después de confirmarla.
-export function ConfirmedSetRow({ numeroSerie, pesoKg, reps, rir, tipo, esPr, onEdit }: ConfirmedSetRowProps) {
+export function ConfirmedSetRow({
+  etiqueta,
+  pesoKg,
+  reps,
+  rir,
+  tipo,
+  esPr,
+  unidadReps = "REPS",
+  repsExtra,
+  segundosExtra,
+  onEdit,
+}: ConfirmedSetRowProps) {
   const { unidad } = useUnidadPeso();
+  const secundaria = tipo === "CALENTAMIENTO" || tipo === "DROPSET";
   return (
     <button
       type="button"
       onClick={onEdit}
       className="flex items-center gap-3 rounded-xl bg-surface-raised px-3 py-2.5 text-left active:bg-border"
     >
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/20 text-xs font-bold text-primary">
-        {numeroSerie}
+      <span
+        className={
+          secundaria
+            ? "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-border text-[11px] font-bold text-muted"
+            : "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/20 text-xs font-bold text-primary"
+        }
+      >
+        {etiqueta}
       </span>
-      <span className="flex-1 text-lg font-semibold tabular-nums">
+      <span className={secundaria ? "flex-1 text-base font-medium tabular-nums text-muted" : "flex-1 text-lg font-semibold tabular-nums"}>
         {displayWeight(pesoKg, unidad)}
         {unitSuffix(unidad)} × {reps}
-        {rir != null && <span className="ml-2 text-sm font-normal text-muted">RIR {rir}</span>}
+        {unidadReps === "SEGUNDOS" ? " seg" : ""}
+        {repsExtra ? <span className="ml-1 text-sm font-normal text-primary">+{repsExtra}</span> : null}
+        {segundosExtra ? <span className="ml-1 text-sm font-normal text-primary">+{segundosExtra} s</span> : null}
+        {rir != null && <span className="ml-2 text-sm font-normal text-muted">{formatRirValor(rir)}</span>}
       </span>
       {tipo === "CALENTAMIENTO" && <span className="text-xs text-muted">calentamiento</span>}
+      {tipo === "DROPSET" && <span className="text-xs text-muted">bajada</span>}
       {esPr && (
         <span title="PR" className="text-warning">
           ★
@@ -55,6 +100,8 @@ interface EditableSetFormProps {
   reps: number;
   rir: number | null;
   incrementoMinimoKg: number;
+  unilateral?: boolean;
+  unidadReps?: "REPS" | "SEGUNDOS";
   onSave: (patch: { pesoKg: number; reps: number; rir: number | null }) => void;
   onDelete: () => void;
   onCancel: () => void;
@@ -65,6 +112,8 @@ export function EditableSetForm({
   reps,
   rir,
   incrementoMinimoKg,
+  unilateral,
+  unidadReps = "REPS",
   onSave,
   onDelete,
   onCancel,
@@ -80,23 +129,17 @@ export function EditableSetForm({
     <div className="rounded-2xl border-2 border-primary bg-surface p-4">
       <div className="flex items-center justify-between gap-3">
         <Stepper
-          label={unitSuffix(unidad)}
+          label={etiquetaPeso(unitSuffix(unidad), unilateral)}
           value={displayWeight(localPesoKg, unidad)}
           step={displayStep(incrementoMinimoKg, unidad)}
           onChange={(v) => setLocalPesoKg(toKg(v, unidad))}
         />
-        <Stepper label="reps" value={localReps} step={1} onChange={setLocalReps} />
+        <Stepper label={unidadRepsCorta(unidadReps)} value={localReps} step={1} onChange={setLocalReps} />
       </div>
 
       <div className="mt-4">
         <span className="text-xs uppercase tracking-wide text-muted">RIR</span>
-        <div className="mt-1 flex gap-2">
-          {[0, 1, 2, 3, 4].map((n) => (
-            <Chip key={n} selected={localRir === n} onClick={() => setLocalRir(n)}>
-              {n}
-            </Chip>
-          ))}
-        </div>
+        <RirChips value={localRir} onChange={setLocalRir} />
       </div>
 
       <div className="mt-4 flex items-center gap-2">
@@ -131,77 +174,58 @@ interface SetInputRowProps {
   pesoKg: number;
   reps: number;
   rir: number | null;
-  tipo: TipoSet;
   incrementoMinimoKg: number;
+  unilateral?: boolean;
+  unidadReps?: "REPS" | "SEGUNDOS";
+  // Qué se está registrando: "Serie 2 de 2 · 20 reps · al fallo", o
+  // "Bajada 1 de 2 · −25 %". Es donde se ve el rango y el RIR de ESTA serie
+  // cuando cambian de una a otra.
+  encabezado?: string | null;
   onPesoChange: (v: number) => void;
   onRepsChange: (v: number) => void;
   onRirChange: (v: number) => void;
-  onTipoChange: (v: TipoSet) => void;
   onConfirm: () => void;
-  // Los ejercicios de calentamiento ahora viven en su propia sección — el
-  // toggle solo tiene sentido dentro de la rutina, y ahí también se
-  // volvía ruido después del primer ejercicio. Se oculta por completo.
-  showTipoToggle?: boolean;
+  confirmarTexto?: string;
 }
 
 export function SetInputRow({
   pesoKg,
   reps,
   rir,
-  tipo,
   incrementoMinimoKg,
+  unilateral,
+  unidadReps = "REPS",
+  encabezado,
   onPesoChange,
   onRepsChange,
   onRirChange,
-  onTipoChange,
   onConfirm,
-  showTipoToggle = true,
+  confirmarTexto = "Confirmar",
 }: SetInputRowProps) {
   const { unidad } = useUnidadPeso();
-  const isWarmup = tipo === "CALENTAMIENTO";
 
   return (
-    <div className="rounded-2xl border border-border bg-surface p-4">
-      <div className="flex items-center justify-between gap-3">
+    <div className="rounded-2xl border border-border bg-surface p-3">
+      {encabezado && <p className="mb-3 text-sm font-medium text-foreground">{encabezado}</p>}
+      <div className="flex items-center justify-between gap-2">
         <Stepper
-          label={unitSuffix(unidad)}
+          label={etiquetaPeso(unitSuffix(unidad), unilateral)}
           value={displayWeight(pesoKg, unidad)}
           step={displayStep(incrementoMinimoKg, unidad)}
           onChange={(v) => onPesoChange(toKg(v, unidad))}
         />
-        <Stepper label="reps" value={reps} step={1} onChange={onRepsChange} />
+        <Stepper label={unidadRepsCorta(unidadReps)} value={reps} step={1} onChange={onRepsChange} />
       </div>
 
       <div className="mt-4">
         <span className="text-xs uppercase tracking-wide text-muted">RIR</span>
-        <div className="mt-1 flex gap-2">
-          {[0, 1, 2, 3, 4].map((n) => (
-            <Chip key={n} selected={rir === n} onClick={() => onRirChange(n)}>
-              {n}
-            </Chip>
-          ))}
-        </div>
+        <RirChips value={rir} onChange={onRirChange} />
       </div>
 
-      <div className="mt-4 flex items-center gap-3">
-        {showTipoToggle && (
-          <button
-            type="button"
-            onClick={() => onTipoChange(isWarmup ? "TRABAJO" : "CALENTAMIENTO")}
-            className={cn(
-              "flex h-11 items-center gap-1.5 rounded-full border px-3.5 text-sm font-medium",
-              isWarmup
-                ? "border-warning bg-warning/15 text-warning"
-                : "border-border bg-surface-raised text-muted"
-            )}
-          >
-            <Flame className="size-4" />
-            Calentamiento
-          </button>
-        )}
-        <Button size="xl" className="flex-1 !h-14 !text-xl" onClick={onConfirm}>
+      <div className="mt-4">
+        <Button size="xl" className="!h-14 !text-xl" onClick={onConfirm}>
           <Check className="size-6" />
-          Confirmar
+          {confirmarTexto}
         </Button>
       </div>
     </div>

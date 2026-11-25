@@ -4,16 +4,21 @@ import { enCiclo } from "@/lib/logic/week-cycle";
 import { resolveWeekPlan } from "@/lib/logic/week-plan";
 import { resolveWeekOverride } from "@/lib/logic/week-resolve";
 import { ajustarAIncremento, incrementoLb, kgALb } from "@/lib/mcp/units";
+import { idsNoDisponibles, sustitutosRegistrados } from "@/lib/logic/disponibilidad";
+import {
+  ErrorAccionable,
+  advertirAgrupacionesSueltas,
+  idsMencionados,
+  salidaMinMax,
+  validarMinMax,
+  type CamposMinMax,
+} from "@/lib/mcp/prescripcion";
 
-export interface EjercicioPrescrito {
-  ejercicio_id: string;
+export { ErrorAccionable };
+
+export interface EjercicioPrescrito extends CamposMinMax {
   orden: number;
-  series: number;
-  reps_min: number;
-  reps_max?: number | null;
-  rir_objetivo?: number | null;
   peso_objetivo_lb?: number | null;
-  descanso_seg?: number | null;
   nota?: string | null;
 }
 
@@ -21,13 +26,6 @@ export interface SesionPrescrita {
   letra: string;
   ejercicios: EjercicioPrescrito[];
 }
-
-export class ErrorAccionable extends Error {}
-
-// El criterio del fisio para el hombro. Se advierte, no se rechaza: la
-// indicación puede cambiar si lo libera, y la app no debe congelar una regla
-// clínica. Pero mientras exista, hace imposible violarla en silencio.
-const REPS_MIN_FISIO = 10;
 
 // SPEC §5.5, la herramienta principal. Escribe cómo se ve la semana que viene:
 // carga, reps, series, RIR y qué ejercicios entran o salen.
@@ -96,7 +94,8 @@ export async function ajustarSemana(
   }
 
   // ── Guarda 4: ids reales, nunca creación silenciosa ──
-  const idsPedidos = [...new Set(args.sesiones.flatMap((s) => s.ejercicios.map((e) => e.ejercicio_id)))];
+  // Principales y sustitutos se resuelven juntos: los dos tienen que existir.
+  const idsPedidos = idsMencionados(args.sesiones.flatMap((s) => s.ejercicios));
   const ejercicios = await prisma.exercise.findMany({ where: { id: { in: idsPedidos } } });
   const porId = new Map(ejercicios.map((e) => [e.id, e]));
   const faltantes = idsPedidos.filter((id) => !porId.has(id));
@@ -113,13 +112,55 @@ export async function ajustarSemana(
     );
   }
 
+  // Una sesión prescrita dos veces o un ejercicio repetido dentro de una
+  // sesión chocarían contra el unique de WeekPrescription con un error crudo
+  // de la base. Lo segundo es justo lo que la Fase 2 pide (press 1 × 4-6 y
+  // luego 1 × 20): se resuelve con reps_por_serie, no duplicando la fila.
+  const letras = args.sesiones.map((s) => s.letra.toUpperCase());
+  const letrasRepetidas = [...new Set(letras.filter((l, i) => letras.indexOf(l) !== i))];
+  if (letrasRepetidas.length > 0) {
+    throw new ErrorAccionable(`La sesión ${letrasRepetidas.join(", ")} viene más de una vez. Manda cada sesión una sola vez con su lista completa de ejercicios.`);
+  }
+  for (const sesion of args.sesiones) {
+    const ids = sesion.ejercicios.map((e) => e.ejercicio_id);
+    const repetidos = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+    if (repetidos.length > 0) {
+      throw new ErrorAccionable(
+        `Sesión ${sesion.letra.toUpperCase()}: "${repetidos.map((id) => porId.get(id)!.nombre).join('", "')}" aparece más de una vez. Un ejercicio va una sola vez por sesión; si necesitas rangos distintos en el mismo ejercicio (ej. 1 × 4-6 y luego 1 × 20) usa reps_por_serie.`
+      );
+    }
+  }
+
   const advertencias: string[] = [];
+
+  // La restricción de reps dejó de estar fija en el código (Bloque 4, §10):
+  // vive en el perfil de Alejandro y null significa "sin restricción".
+  const [usuario, noDisponibles, registrados] = await Promise.all([
+    prisma.user.findUnique({ where: { id: atletaId }, select: { repsMinimasRestriccion: true } }),
+    idsNoDisponibles(atletaId),
+    sustitutosRegistrados(atletaId),
+  ]);
 
   // ── Armado de filas, con redondeo al incremento real del equipo ──
   const filas = args.sesiones.flatMap((sesion) => {
     const template = porLetra.get(sesion.letra.toUpperCase())!;
-    return sesion.ejercicios.map((e) => {
+    const delaSesion = sesion.ejercicios.map((e) => {
       const ejercicio = porId.get(e.ejercicio_id)!;
+      // Si el coach no dice la unidad, se hereda la de la plantilla; así la
+      // restricción de reps no se aplica a un colgado o una plancha.
+      const unidadEfectiva =
+        e.unidad_reps ?? template.templateExercises.find((te) => te.exerciseId === e.ejercicio_id)?.unidadReps ?? "REPS";
+      const mm = validarMinMax(
+        { ...e, unidad_reps: unidadEfectiva },
+        {
+          donde: `sesión ${sesion.letra.toUpperCase()}`,
+          porId,
+          noDisponibles,
+          sustitutosRegistrados: registrados,
+          repsMinimas: usuario?.repsMinimasRestriccion ?? null,
+          advertencias,
+        }
+      );
 
       let pesoObjetivoKg: number | null = null;
       if (e.peso_objetivo_lb != null) {
@@ -135,12 +176,6 @@ export async function ajustarSemana(
         }
       }
 
-      if (e.reps_min < REPS_MIN_FISIO && ejercicio.equipo !== "PESO_CORPORAL") {
-        advertencias.push(
-          `${ejercicio.nombre} tiene reps_min=${e.reps_min}, por debajo del criterio de 10-20 reps indicado por el fisio para el hombro.`
-        );
-      }
-
       return {
         blockId: block.id,
         numeroSemana: args.numero_semana,
@@ -148,16 +183,29 @@ export async function ajustarSemana(
         exerciseId: e.ejercicio_id,
         orden: e.orden,
         seriesObjetivo: e.series,
-        repsMin: e.reps_min,
-        repsMax: e.reps_max ?? null,
-        rirObjetivo: e.rir_objetivo ?? null,
+        repsMin: mm.repsMin,
+        repsMax: mm.repsMax,
+        // null = hereda la unidad de la plantilla (ver resolveWeekPlan).
+        unidadReps: e.unidad_reps ?? null,
+        rirObjetivo: mm.rirObjetivo,
+        rirPorSerie: mm.rirPorSerie,
+        repsPorSerie: mm.repsPorSerie,
         pesoObjetivoKg,
         descansoSeg: e.descanso_seg ?? null,
+        descansoMaxSeg: mm.descansoMaxSeg,
+        calentamientosMin: mm.calentamientosMin,
+        calentamientosMax: mm.calentamientosMax,
+        sustitutosIds: mm.sustitutosIds,
+        tecnicaUltimaSerie: mm.tecnicaUltimaSerie,
+        agrupacion: mm.agrupacion,
+        esOpcional: mm.esOpcional,
         // La nota se reemplaza completa, nunca se agrega (SPEC §5.5): una
         // prescripción vieja presentada como vigente es peor que ninguna.
         nota: e.nota ?? null,
       };
     });
+    advertirAgrupacionesSueltas(delaSesion, `Sesión ${sesion.letra.toUpperCase()}`, advertencias);
+    return delaSesion;
   });
 
   // ── Guarda 3: idempotente por (bloque, semana) ──
@@ -215,6 +263,18 @@ async function leerSemana(block: BlockConPlantillas, numeroSemana: number, adver
     include: { exercise: true },
   });
   const override = resolveWeekOverride(block.weekOverrides, numeroSemana);
+  const idsSustitutos = [
+    ...new Set([
+      ...prescripciones.flatMap((p) => p.sustitutosIds),
+      ...block.sessionTemplates.flatMap((t) => t.templateExercises.flatMap((te) => te.sustitutosIds)),
+    ]),
+  ];
+  const nombres = new Map(
+    (idsSustitutos.length
+      ? await prisma.exercise.findMany({ where: { id: { in: idsSustitutos } }, select: { id: true, nombre: true } })
+      : []
+    ).map((e) => [e.id, e.nombre])
+  );
   const notaSemana =
     (await prisma.weekOverride.findUnique({
       where: { blockId_numeroSemana: { blockId: block.id, numeroSemana } },
@@ -241,9 +301,13 @@ async function leerSemana(block: BlockConPlantillas, numeroSemana: number, adver
           series: i.seriesObjetivo,
           reps_min: i.repsMin,
           reps_max: i.repsMax,
+          unidad_reps: i.unidadReps,
           rir_objetivo: i.rirObjetivo,
           peso_objetivo_lb: i.pesoObjetivoKg != null ? kgALb(i.pesoObjetivoKg) : null,
+          // En un ejercicio unilateral el peso es el de UN lado.
+          unilateral: i.exercise.unilateral,
           descanso_seg: i.descansoSeg,
+          ...salidaMinMax({ ...i, repsPorSerie: i.repsPorSerie }, nombres),
           nota: i.notas,
         })),
       };

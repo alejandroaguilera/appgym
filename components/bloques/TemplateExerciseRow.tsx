@@ -23,6 +23,11 @@ export interface TemplateExerciseFormState {
   notas: string;
   esOpcional: boolean;
   condicion: string;
+  // Prescripción que este editor no sabe editar (RIR por serie, calentamientos,
+  // sustitutos, técnica, superserie… la escribe el coach por MCP). Se carga del
+  // GET y se devuelve tal cual en el PUT: sin esto, guardar el bloque a mano la
+  // borraba en silencio.
+  passthrough?: Record<string, unknown>;
 }
 
 interface TemplateExerciseRowProps {

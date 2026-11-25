@@ -26,7 +26,7 @@ export async function GET() {
         finalizadaEn: true,
         setLogs: {
           where: SET_NO_CALENTAMIENTO,
-          select: { pesoKg: true, reps: true, exercise: { select: { grupoMuscularPrimario: true } } },
+          select: { pesoKg: true, reps: true, exercise: { select: { grupoMuscularPrimario: true, unilateral: true } } },
         },
       },
     }),

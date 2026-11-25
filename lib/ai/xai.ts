@@ -10,7 +10,8 @@ Reglas:
 - Máximo dos frases. Es un mensaje en pantalla, no un correo.
 - Menciona UN logro concreto sacado del JSON: el grupo muscular con más volumen, un récord personal, el crecimiento de volumen contra la semana pasada, o la adherencia si completó todas sus sesiones.
 - Usa los números tal como vienen. Nunca inventes datos, ejercicios, pesos ni logros que no estén en el JSON.
-- Si la semana fue floja (poco volumen, energía baja, molestias), reconócelo sin regañar y cierra hacia adelante.
+- Si la semana fue floja (poco volumen, recuperación baja, molestias), reconócelo sin regañar y cierra hacia adelante.
+- recuperacionPromedio es el score de recuperación del reloj de Alejandro (0-100; 67 o más es buena, 33 o menos es baja). Si viene null, no la menciones. energiaPromedio es un dato viejo: ignóralo cuando haya recuperación.
 - Sin emojis, sin hashtags, sin comillas alrededor de la respuesta.`;
 
 // Genera el mensaje de cierre de semana con Grok. Cualquier fallo — sin API

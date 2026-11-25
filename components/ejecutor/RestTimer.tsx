@@ -52,8 +52,11 @@ export function RestTimer({ sessionLogId, timer, onChange }: RestTimerProps) {
   }, [remaining, timer.status]);
 
   async function adjust(deltaSec: number) {
+    const durationSec = Math.max(0, timer.durationSec + deltaSec);
     const updated = await updateRestTimer(sessionLogId, {
-      durationSec: Math.max(0, timer.durationSec + deltaSec),
+      durationSec,
+      // El tope nunca queda por debajo del mínimo que se acaba de mover.
+      ...(timer.maxSec != null ? { maxSec: Math.max(timer.maxSec, durationSec) } : {}),
     });
     if (updated) onChange(updated);
   }
@@ -69,20 +72,37 @@ export function RestTimer({ sessionLogId, timer, onChange }: RestTimerProps) {
     onChange(null);
   }
 
-  const overtime = remaining < 0;
+  // Descanso en rango (Bloque 4, §8.1): `durationSec` es el mínimo —ahí suena
+  // el aviso— y `maxSec` el tope. Entre los dos el atleta ya puede empezar y
+  // el reloj le dice cuánto margen le queda; pasado el tope se pinta de
+  // advertencia, igual que un descanso simple que se pasó.
+  const maxSec = timer.maxSec != null && timer.maxSec > timer.durationSec ? timer.maxSec : null;
+  const enVentana = maxSec != null && remaining <= 0 && elapsedSec < maxSec;
+  const overtime = remaining < 0 && !enVentana;
+  const principal = enVentana ? maxSec - elapsedSec : remaining;
 
   return (
     <div className="rounded-2xl border border-border bg-surface-raised p-4">
       <div className="flex items-center justify-between">
-        <span className="text-xs uppercase tracking-wide text-muted">Descanso</span>
+        <span className="text-xs uppercase tracking-wide text-muted">
+          {enVentana ? "Listo — margen hasta el tope" : "Descanso"}
+          {maxSec != null && !enVentana && (
+            <span className="normal-case tracking-normal">
+              {" "}
+              · {formatMMSS(timer.durationSec)} · hasta {formatMMSS(maxSec)}
+            </span>
+          )}
+        </span>
         <button onClick={saltar} className="h-11 px-3 text-sm text-muted hover:text-foreground">
           Saltar
         </button>
       </div>
       <div
-        className={`text-center text-6xl font-black tabular-nums ${overtime ? "text-warning" : "text-foreground"}`}
+        className={`text-center text-6xl font-black tabular-nums ${
+          overtime ? "text-warning" : enVentana ? "text-primary" : "text-foreground"
+        }`}
       >
-        {formatMMSS(remaining)}
+        {formatMMSS(principal)}
       </div>
       <div className="mt-3 flex justify-center gap-3">
         <Button variant="secondary" size="sm" onClick={() => adjust(-15)}>

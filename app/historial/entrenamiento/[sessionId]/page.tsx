@@ -6,7 +6,8 @@ import Link from "next/link";
 import { ChevronLeft, Archive, Download } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { sumVolumenKg } from "@/lib/logic/volumen";
+import { esSerieDeTrabajo, sumVolumenKg } from "@/lib/logic/volumen";
+import { bandaRecuperacion } from "@/lib/format";
 import { downloadMarkdownExport } from "@/lib/downloadMarkdown";
 
 interface SetLogItem {
@@ -18,7 +19,9 @@ interface SetLogItem {
   rir: number | null;
   tipo: string;
   esPr: boolean;
-  exercise: { nombre: string; grupoMuscularPrimario: string };
+  repsExtra: number | null;
+  segundosExtra: number | null;
+  exercise: { nombre: string; grupoMuscularPrimario: string; unilateral: boolean };
 }
 
 interface SessionDetail {
@@ -27,6 +30,7 @@ interface SessionDetail {
   finalizadaEn: string | null;
   duracionActivaSeg: number | null;
   energia1a5: number | null;
+  recuperacionPct: number | null;
   notas: string | null;
   setLogs: SetLogItem[];
 }
@@ -72,9 +76,12 @@ export default function HistorialDetallePage({ params }: PageProps) {
   if (!data) return <div className="min-h-screen bg-background" />;
 
   const { session, sessionTemplate } = data;
-  const trabajo = session.setLogs.filter((s) => s.tipo !== "CALENTAMIENTO");
+  // Volumen: todo lo que no es calentamiento (las bajadas de un drop set
+  // cuentan). Series: sólo las de trabajo.
+  const trabajo = session.setLogs.filter((s) => esSerieDeTrabajo(s.tipo));
   const calentamiento = session.setLogs.filter((s) => s.tipo === "CALENTAMIENTO");
-  const volumenTotal = sumVolumenKg(trabajo);
+  const volumenTotal = sumVolumenKg(session.setLogs.filter((s) => s.tipo !== "CALENTAMIENTO"));
+  const banda = session.recuperacionPct != null ? bandaRecuperacion(session.recuperacionPct) : null;
 
   const porEjercicio = new Map<string, SetLogItem[]>();
   for (const s of session.setLogs) {
@@ -114,8 +121,21 @@ export default function HistorialDetallePage({ params }: PageProps) {
         </Card>
       </div>
 
-      {session.energia1a5 != null && (
-        <p className="text-sm text-muted">Energía: {session.energia1a5}/5</p>
+      {/* Recuperación desde el Bloque 4; las sesiones anteriores conservan
+          su energía 1-5 tal como se capturó. */}
+      {session.recuperacionPct != null ? (
+        <p className="text-sm text-muted">
+          Recuperación:{" "}
+          <span
+            className={
+              banda === "verde" ? "font-semibold text-primary" : banda === "amarillo" ? "font-semibold text-warning" : "font-semibold text-danger"
+            }
+          >
+            {session.recuperacionPct} %
+          </span>
+        </p>
+      ) : (
+        session.energia1a5 != null && <p className="text-sm text-muted">Energía: {session.energia1a5}/5</p>
       )}
       {session.notas && <p className="text-sm text-muted">Nota: {session.notas}</p>}
 
@@ -126,6 +146,7 @@ export default function HistorialDetallePage({ params }: PageProps) {
               <span className="font-semibold">{sets[0].exercise.nombre}</span>
               <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[10px] capitalize text-muted">
                 {sets[0].exercise.grupoMuscularPrimario}
+                {sets[0].exercise.unilateral ? " · por lado" : ""}
               </span>
             </div>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -135,8 +156,11 @@ export default function HistorialDetallePage({ params }: PageProps) {
                   className="flex items-center gap-1 rounded-full bg-surface-raised px-2.5 py-1 text-sm tabular-nums"
                 >
                   {s.pesoKg}kg×{s.reps}
+                  {s.repsExtra ? <span className="text-xs text-primary">+{s.repsExtra}</span> : null}
+                  {s.segundosExtra ? <span className="text-xs text-primary">+{s.segundosExtra}s</span> : null}
                   {s.rir != null && <span className="text-xs text-muted">@{s.rir}</span>}
                   {s.tipo === "CALENTAMIENTO" && <span className="text-xs text-muted">(calent.)</span>}
+                  {s.tipo === "DROPSET" && <span className="text-xs text-muted">(bajada)</span>}
                   {s.esPr && <span className="text-warning">★</span>}
                 </span>
               ))}

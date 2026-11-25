@@ -50,6 +50,16 @@ export interface PlanExercise {
   agrupacion: string | null;
   esOpcional: boolean;
   condicion: string | null;
+  // Prescripción Min-Max (Bloque 4). Viaja en el export para que un
+  // export → editar → import no la borre; opcional para que un plan exportado
+  // antes de que existiera siga importándose.
+  rirPorSerie?: number[];
+  calentamientosMin?: number | null;
+  calentamientosMax?: number | null;
+  sustitutosIds?: string[];
+  descansoMaxSeg?: number | null;
+  tecnicaUltimaSerie?: "PARCIALES_ESTIRAMIENTO" | "DROP_SET" | "MYO_REPS" | "PAUSA_ESTATICA" | null;
+  repsPorSerie?: { min: number; max: number }[] | null;
 }
 
 export interface PlanSession {
@@ -164,6 +174,13 @@ export function bloqueAPlan(block: ApiBlock): PlanFile {
             agrupacion: te.agrupacion ?? null,
             esOpcional: te.esOpcional,
             condicion: te.condicion ?? null,
+            rirPorSerie: te.rirPorSerie ?? [],
+            calentamientosMin: te.calentamientosMin ?? null,
+            calentamientosMax: te.calentamientosMax ?? null,
+            sustitutosIds: te.sustitutosIds ?? [],
+            descansoMaxSeg: te.descansoMaxSeg ?? null,
+            tecnicaUltimaSerie: te.tecnicaUltimaSerie ?? null,
+            repsPorSerie: te.repsPorSerie ?? null,
           })),
       })),
   };

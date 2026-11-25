@@ -15,6 +15,9 @@ export interface SessionLogRecord {
   estado: EstadoSessionLog;
   duracionActivaSeg: number | null;
   energia1a5: number | null;
+  // Opcional: las sesiones guardadas en IndexedDB antes del Bloque 4 no lo
+  // traen, y los eventos viejos del outbox tampoco.
+  recuperacionPct?: number | null;
   suenoHorasPrevias: number | null;
   pesoCorporalKg: number | null;
   notas: string | null;
@@ -35,6 +38,10 @@ export interface SetLogRecord {
   molestiaFlag: boolean;
   molestiaZona: string | null;
   molestiaNivel1a10: number | null;
+  // Técnicas de intensidad tras la última serie (§11). Opcionales por la
+  // misma razón que recuperacionPct.
+  repsExtra?: number | null;
+  segundosExtra?: number | null;
   version: number;
   deleted?: boolean; // tombstone for local undo-after-sync
 }
@@ -54,7 +61,22 @@ export interface RestTimerRecord {
   templateExerciseId: string | null;
   startedAt: number; // epoch ms, absolute
   durationSec: number;
+  // Tope del descanso cuando se prescribió en rango (§8.1). durationSec es el
+  // mínimo, que es cuando suena el aviso.
+  maxSec?: number | null;
   status: RestTimerStatus;
+}
+
+// Lo mínimo de un ejercicio del catálogo para poder sustituir por él dentro
+// del ejecutor sin red: es lo que viaja en `sustitutos` y lo que devuelven
+// /api/exercises y el chat de equivalencias.
+export interface EjercicioOpcion {
+  id: string;
+  nombre: string;
+  incrementoMinimoKg: number;
+  grupoMuscularPrimario: string;
+  unilateral?: boolean;
+  videoUrl?: string | null;
 }
 
 export interface ExerciseContext {
@@ -78,6 +100,25 @@ export interface ExerciseContext {
   // "plantilla" si es el plan base del bloque. Opcional por la misma razón que
   // grupoMuscularPrimario: los contextos ya guardados en IndexedDB no lo traen.
   origen?: "coach" | "plantilla";
+  // ── Bloque 4 (Min-Max). Todo opcional: un contexto guardado en IndexedDB
+  // antes de esta versión no trae ninguno de estos campos. ──
+  videoUrl?: string | null;
+  // Se registra el peso y las reps de UN lado; el volumen cuenta doble.
+  unilateral?: boolean;
+  rirPorSerie?: number[];
+  repsPorSerie?: { min: number; max: number }[];
+  descansoMaxSeg?: number | null;
+  calentamientosMin?: number | null;
+  calentamientosMax?: number | null;
+  // Calentamientos que el atleta decidió no hacer (sólo vive en el cliente).
+  calentamientosSaltados?: number;
+  // Sustitutos prescritos por el coach, ya sin los no disponibles.
+  sustitutos?: EjercicioOpcion[];
+  tecnicaUltimaSerie?: "PARCIALES_ESTIRAMIENTO" | "DROP_SET" | "MYO_REPS" | "PAUSA_ESTATICA" | null;
+  agrupacion?: string | null;
+  // Si este renglón es una sustitución hecha en el ejecutor: el ejercicio que
+  // estaba prescrito. Es el "origen" de la equivalencia que se registra.
+  sustituidoDe?: { id: string; nombre: string } | null;
   objetivoHoy: { pesoSugerido: number | null; repsSugeridas: number | null; texto: string };
   desempenoAnterior: { pesoKg: number; reps: number; rir: number | null }[];
 }

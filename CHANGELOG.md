@@ -266,3 +266,124 @@ migración de datos, `20261007000000_catalogo_ampliado`, resuelta por nombre.
   ahora guarda 5 o 10 lb exactos (mancuernas 10 por ser peso total, todo lo
   demás 5). Banda y peso corporal salen del MCP con incremento `null`. Las
   prescripciones ya guardadas se re-redondean al incremento nuevo.
+
+## Ronda 8 — Bloque 4: soporte completo del programa Min-Max (2026-11-25)
+
+Spec del coach (`SPEC-APPGYM-BLOQUE-4.md` v3). Criterio: *el plan no debe
+rodear nada que tenga solución de software*. Se entregan las doce secciones
+(§1–§12) en un solo despliegue; las migraciones son aditivas, así que una fila
+vieja se comporta exactamente igual que antes.
+
+**Verificación previa (§16).** Todo lo que el spec daba por existente existe en
+`8dbd627`: `Exercise.videoUrl`, `Exercise.unilateral`,
+`TemplateExercise.unidadReps` con `SEGUNDOS`, `esOpcional`, `agrupacion`,
+`WeekPrescription` y su `@@unique`, `SetLog.tipo` con `DROPSET` y
+`CALENTAMIENTO`, `SET_NO_CALENTAMIENTO`, `showTipoToggle`, `enCiclo`,
+`prsDetectadosEn`, `lib/ai/xai.ts`, `GRUPOS_MUSCULARES` y `REPS_MIN_FISIO`. No
+hubo que adaptar el spec.
+
+### Qué cambió
+
+- **§1 Video por ejercicio.** Migración `20261125000000_video_ejercicios` (38
+  videos por nombre; falla ruidosamente si un nombre no existe). La fila
+  colapsada del ejecutor lleva el botón de video (`PlayCircle`, abre en otra
+  pestaña sin expandir) y, expandida, el botón "Ver técnica". Cualquier URL en
+  una nota de ejercicio o en la nota de la semana es tocable. El ejercicio
+  sustituto trae su video; `catalogo_ejercicios` devuelve `video_url`.
+- **§2 Cierre automático de sesiones.** Una sesión `EN_PROGRESO` con más de 12 h
+  sin actividad se cierra sola al consultar `/api/today` o `estado`:
+  `COMPLETADA` (con `finalizadaEn` en la última serie y PRs detectados) si tenía
+  series que no fueran calentamiento, `ABANDONADA` si no. El servidor ya no
+  deja que el teléfono reabra una sesión cerrada, y el aviso de "sesión sin
+  cerrar" del teléfono se resuelve solo cuando el servidor ya la cerró.
+- **§3 Biblioteca Min-Max.** Migración `20261125000100_biblioteca_minmax`: 55
+  ejercicios nuevos con video (109 en total), nombres en inglés como alias de
+  los que ya existían, grupos `antebrazo` y `trapecio`, y sin el alias "remo T"
+  en el remo en máquina. El MCP acepta `unidad_reps` (`SEGUNDOS`) y el ejecutor
+  muestra "seg".
+- **§4 Recuperación.** `SessionLog.recuperacionPct` (0-100) reemplaza los chips
+  de energía al cerrar, con banda verde ≥ 67 / amarillo 34-66 / rojo ≤ 33. Es
+  opcional. El historial la muestra (las sesiones viejas siguen mostrando su
+  energía), el resumen semanal trae `recuperacionPromedio`, `historial`
+  devuelve `recuperacion_pct` y `estado` la última y el promedio del ciclo.
+- **§5 RIR por serie.** `rirPorSerie` en plantilla y prescripción. El ejecutor
+  muestra `RIR 1 → al fallo`, prellena cada serie con su RIR y llama "al fallo"
+  al RIR 0. `rir_por_serie` en las dos escrituras del MCP, con error accionable
+  si el largo no coincide con `series`.
+- **§6 Calentamientos prescritos.** `calentamientosMin/Max`. La fila muestra
+  `Calent. 2-4` y, expandida, cada calentamiento con su carga ya calculada
+  (protocolo del programa sobre el peso objetivo, redondeado al incremento del
+  ejercicio: 80 lb en mancuernas → 40 / 50 / 60 / 70). Se registran con un toque
+  como `CALENTAMIENTO` o se saltan con otro.
+- **§7 Sustitutos prescritos.** `sustitutosIds` (máx. 3). En "Acciones" aparecen
+  como "Opción 1 / Opción 2" con su video, arriba de la búsqueda; los que el gym
+  no tiene no se muestran.
+- **§8 Detalles.** Descanso en rango (`descansoMaxSeg`: el temporizador avisa en
+  el mínimo y muestra el tope); `es_opcional` llega al MCP y a la prescripción
+  semanal, y un opcional sin series no deja la sesión incompleta; en
+  unilaterales la carga se rotula "por lado", el volumen cuenta `× 2` y
+  `historial` devuelve `unilateral` en cada serie.
+- **§9 Equivalencias.** Modelo `EquivalenciaEjercicio`. Chat corto con la IA
+  ("Preguntar a la IA por un equivalente") con opciones tocables del catálogo;
+  tras cualquier sustitución, pregunta de un toque "¿Por qué?". *No hay aparato*
+  deja el ejercicio como no disponible. Perfil → "Mi gym" tiene el mismo chat y
+  la lista con "Ya lo tengo". MCP: `disponible` y `equivalencias_vigentes` en el
+  catálogo, alerta en `estado`, equivalencias del rango en `historial`, rechazo
+  en las escrituras y la herramienta nueva `ajustar_equivalencia`.
+- **§10 Restricción de reps.** `User.repsMinimasRestriccion`, editable en
+  Perfil. Se entrega en `null`: las advertencias del fisio desaparecen.
+- **§11 Técnicas de intensidad.** `tecnicaUltimaSerie` y
+  `SetLog.repsExtra/segundosExtra`. Parciales y myo-reps con un stepper de reps
+  extra, pausa estática con temporizador de 30 s, drop set con hasta dos bajadas
+  (`DROPSET`, carga × 0.75 redondeada). `SET_DE_TRABAJO` define qué cuenta como
+  serie de trabajo: las bajadas suman tonelaje pero no series ni PRs.
+- **§12 Fase 2.** `repsPorSerie` (el ejecutor muestra `4-6 → 20 reps` y el
+  rango de cada serie; la doble progresión mira sólo la primera) y superseries
+  con `agrupacion` (se muestran juntas y el descanso corre tras el último).
+
+### Lo que conviene que el coach sepa
+
+Ninguna sección quedó fuera por infraestructura. Estas son las decisiones que
+el spec no cerraba, o donde el dato del spec no cuadró:
+
+- **Son 16 ejercicios sin video, no 15.** "Remo a una mano en polea" no está ni
+  en la tabla de videos ni en la lista de los que quedan en `null`. Quedó en
+  `null`, sin inventar.
+- **PRs y técnicas (§11).** `repsExtra` y `segundosExtra` nunca se suman a nada
+  y las bajadas no compiten. Pero la serie principal de una última serie con
+  técnica **sí** compite con su peso y sus reps normales: se llegó al fallo de
+  verdad. La frase del spec "ninguna serie con repsExtra dispara un PR" se leyó
+  como "las reps extra no disparan PRs"; si se quería excluir la serie entera,
+  es un filtro de una línea en `closeSession.ts`.
+- **El volumen histórico de los unilaterales cambió.** El `× 2` se calcula al
+  leer, así que las sesiones viejas de remo a una mano, zancada búlgara, etc.
+  ahora reportan el doble. Los PR de tipo `VOLUMEN` no se tocaron: comparan el
+  ejercicio contra sí mismo y el factor es constante.
+- **Incrementos de mancuerna en unilaterales.** El spec pide 10 lb también para
+  los unilaterales con mancuerna (patada de tríceps, curl predicador). Como ahí
+  el peso es por lado, 10 lb es el salto entre mancuernas de 20 y 30; se dejó
+  como viene. Afecta el redondeo de prescripciones y calentamientos, no el
+  stepper del ejecutor, que avanza de 5 en 5.
+- **`peso_objetivo_lb` en unilaterales es por lado**, que es como Alejandro lo
+  registra. Las descripciones del MCP lo dicen.
+- **Una prescripción semanal no hereda de la plantilla** calentamientos,
+  sustitutos, técnica, agrupación ni opcional: es la lista completa de la
+  sesión, igual que ya pasaba con las notas. Lo único que hereda es la unidad
+  (`unidad_reps` omitido en `ajustar_semana`).
+- **`reps_min`/`reps_max` con `reps_por_serie`** guardan el rango de la primera
+  serie, que es la de referencia para subir carga.
+- **`historial` devuelve `prescripciones_semanales`.** No lo pedía el spec con
+  ese nombre, pero sin eso los campos que sólo existen en la prescripción
+  semanal nunca volvían al coach.
+- **Un ejercicio no puede ir dos veces en una sesión**: las dos escrituras lo
+  rechazan y apuntan a `reps_por_serie`.
+- **Calentamientos:** la carga sale del peso objetivo de la primera serie; sin
+  peso objetivo, del peso que Alejandro ponga en el formulario. Un toque
+  registra el mínimo del rango de reps y se puede editar.
+- **El chat de IA necesita red** (`XAI_API_KEY`, 20 s de timeout). Sin red o sin
+  respuesta dice "La IA no respondió; usa Sustituir ejercicio". La equivalencia
+  sí se guarda sin red: viaja por el mismo outbox que las series.
+- **Duración de una sesión cerrada sola:** del inicio a la última serie. Las
+  pausas viven sólo en el teléfono y no se pueden descontar.
+- **`estado.tiene_ajuste` no cambió:** sigue mirando sólo la nota de la semana,
+  no las prescripciones por ejercicio.

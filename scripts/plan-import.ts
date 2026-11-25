@@ -276,6 +276,13 @@ function aPayload(plan: PlanFile) {
         agrupacion: te.agrupacion ?? null,
         esOpcional: te.esOpcional ?? false,
         condicion: te.condicion ?? null,
+        rirPorSerie: te.rirPorSerie ?? [],
+        calentamientosMin: te.calentamientosMin ?? null,
+        calentamientosMax: te.calentamientosMax ?? null,
+        sustitutosIds: te.sustitutosIds ?? [],
+        descansoMaxSeg: te.descansoMaxSeg ?? null,
+        tecnicaUltimaSerie: te.tecnicaUltimaSerie ?? null,
+        repsPorSerie: te.repsPorSerie ?? null,
       })),
     })),
   };

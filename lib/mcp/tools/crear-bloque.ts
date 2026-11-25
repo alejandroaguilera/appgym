@@ -1,19 +1,21 @@
 import { prisma } from "@/lib/prisma";
 import { dateOnlyString } from "@/lib/date";
 import { incrementoLb } from "@/lib/mcp/units";
-import { ErrorAccionable } from "./ajustar-semana";
+import { idsNoDisponibles, sustitutosRegistrados } from "@/lib/logic/disponibilidad";
+import {
+  ErrorAccionable,
+  advertirAgrupacionesSueltas,
+  idsMencionados,
+  salidaMinMax,
+  validarMinMax,
+  type CamposMinMax,
+  type DatosMinMax,
+} from "@/lib/mcp/prescripcion";
 
-const REPS_MIN_FISIO = 10;
 const DESCANSO_POR_DEFECTO_SEG = 120;
 
-export interface EjercicioDeBloque {
-  ejercicio_id: string;
+export interface EjercicioDeBloque extends CamposMinMax {
   orden: number;
-  series: number;
-  reps_min: number;
-  reps_max?: number | null;
-  rir_objetivo?: number | null;
-  descanso_seg?: number | null;
   nota?: string | null;
 }
 
@@ -92,7 +94,7 @@ export async function crearBloque(
   }
 
   // ── Guarda 5: ids reales ──
-  const idsPedidos = [...new Set(args.sesiones.flatMap((s) => s.ejercicios.map((e) => e.ejercicio_id)))];
+  const idsPedidos = idsMencionados(args.sesiones.flatMap((s) => s.ejercicios));
   const ejercicios = await prisma.exercise.findMany({ where: { id: { in: idsPedidos } } });
   const porId = new Map(ejercicios.map((e) => [e.id, e]));
   const faltantes = idsPedidos.filter((id) => !porId.has(id));
@@ -104,15 +106,41 @@ export async function crearBloque(
 
   const advertencias: string[] = [];
 
+  // La restricción de reps vive en el perfil (Bloque 4, §10); null = ninguna.
+  const [usuario, noDisponibles, registrados] = await Promise.all([
+    prisma.user.findUnique({ where: { id: atletaId }, select: { repsMinimasRestriccion: true } }),
+    idsNoDisponibles(atletaId),
+    sustitutosRegistrados(atletaId),
+  ]);
+
+  // Validación completa ANTES de la transacción: cualquier error sale aquí,
+  // con el bloque anterior todavía intacto.
+  const validado = new Map<EjercicioDeBloque, DatosMinMax>();
   for (const s of args.sesiones) {
-    for (const e of s.ejercicios) {
-      const ejercicio = porId.get(e.ejercicio_id)!;
-      if (e.reps_min < REPS_MIN_FISIO && ejercicio.equipo !== "PESO_CORPORAL") {
-        advertencias.push(
-          `${ejercicio.nombre} (sesión ${s.letra.toUpperCase()}) tiene reps_min=${e.reps_min}, por debajo del criterio de 10-20 reps indicado por el fisio para el hombro.`
-        );
-      }
+    const letra = s.letra.toUpperCase();
+    const ids = s.ejercicios.map((e) => e.ejercicio_id);
+    const repetidos = [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i))];
+    if (repetidos.length > 0) {
+      // El ejecutor identifica cada renglón por ejercicio: repetido, las
+      // series de los dos se mezclarían en uno solo.
+      throw new ErrorAccionable(
+        `Sesión ${letra}: "${repetidos.map((id) => porId.get(id)!.nombre).join('", "')}" aparece más de una vez. Un ejercicio va una sola vez por sesión; para rangos distintos en el mismo ejercicio (ej. 1 × 4-6 y luego 1 × 20) usa reps_por_serie.`
+      );
     }
+    for (const e of s.ejercicios) {
+      validado.set(
+        e,
+        validarMinMax(e, {
+          donde: `sesión ${letra}`,
+          porId,
+          noDisponibles,
+          sustitutosRegistrados: registrados,
+          repsMinimas: usuario?.repsMinimasRestriccion ?? null,
+          advertencias,
+        })
+      );
+    }
+    advertirAgrupacionesSueltas(s.ejercicios.map((e) => validado.get(e)!), `Sesión ${letra}`, advertencias);
   }
 
   // Traslape de rangos: se advierte, no se rechaza. En este repo lo que hace
@@ -171,16 +199,29 @@ export async function crearBloque(
             orden: s.orden ?? i + 1,
             notas: s.notas ?? null,
             templateExercises: {
-              create: s.ejercicios.map((e) => ({
-                exerciseId: e.ejercicio_id,
-                orden: e.orden,
-                seriesObjetivo: e.series,
-                repsMin: e.reps_min,
-                repsMax: e.reps_max ?? null,
-                rirObjetivo: e.rir_objetivo ?? null,
-                descansoSeg: e.descanso_seg ?? DESCANSO_POR_DEFECTO_SEG,
-                notas: e.nota ?? null,
-              })),
+              create: s.ejercicios.map((e) => {
+                const mm = validado.get(e)!;
+                return {
+                  exerciseId: e.ejercicio_id,
+                  orden: e.orden,
+                  seriesObjetivo: e.series,
+                  repsMin: mm.repsMin,
+                  repsMax: mm.repsMax,
+                  unidadReps: e.unidad_reps ?? "REPS",
+                  rirObjetivo: mm.rirObjetivo,
+                  rirPorSerie: mm.rirPorSerie,
+                  repsPorSerie: mm.repsPorSerie,
+                  descansoSeg: e.descanso_seg ?? DESCANSO_POR_DEFECTO_SEG,
+                  descansoMaxSeg: mm.descansoMaxSeg,
+                  calentamientosMin: mm.calentamientosMin,
+                  calentamientosMax: mm.calentamientosMax,
+                  sustitutosIds: mm.sustitutosIds,
+                  tecnicaUltimaSerie: mm.tecnicaUltimaSerie,
+                  agrupacion: mm.agrupacion,
+                  esOpcional: mm.esOpcional,
+                  notas: e.nota ?? null,
+                };
+              }),
             },
           })),
         },
@@ -195,6 +236,8 @@ export async function crearBloque(
       },
     });
   });
+
+  const nombres = new Map(ejercicios.map((e) => [e.id, e.nombre]));
 
   // El WeekCycle 1 no se crea aquí a propósito: getOrCreateOpenCycle lo abre
   // solo la primera vez que Alejandro consulta /api/today. Crearlo ahora le
@@ -220,8 +263,11 @@ export async function crearBloque(
           series: te.seriesObjetivo,
           reps_min: te.repsMin,
           reps_max: te.repsMax,
+          unidad_reps: te.unidadReps,
           rir_objetivo: te.rirObjetivo,
           descanso_seg: te.descansoSeg,
+          ...salidaMinMax(te, nombres),
+          unilateral: te.exercise.unilateral,
           incremento_minimo_lb: incrementoLb(te.exercise),
           nota: te.notas,
         })),

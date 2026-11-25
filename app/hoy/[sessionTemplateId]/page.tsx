@@ -10,7 +10,11 @@ import { saveSessionContext } from "@/lib/db/sessionContext";
 import { triggerFlush } from "@/lib/sync/flush";
 import { useUnidadPeso } from "@/lib/context/UnidadPesoContext";
 import { displayWeight, unitSuffix } from "@/lib/units";
-import { formatRepsRange, formatDescanso } from "@/lib/format";
+import { formatRepsRange, formatDescanso, formatRir } from "@/lib/format";
+import { formatCalentamientos } from "@/lib/logic/calentamientos";
+import { TECNICA_INFO } from "@/lib/logic/prescripcion";
+import { Linkify } from "@/components/shared/Linkify";
+import { VideoLink } from "@/components/shared/VideoLink";
 import type { SessionLogRecord, SessionContextRecord, ExerciseContext } from "@/lib/db/types";
 
 interface TodayResponse {
@@ -112,6 +116,12 @@ export default function ResumenSesionPage({ params }: PageProps) {
         {data.numeroSemana != null ? ` · Semana ${data.numeroSemana}` : ""}
       </p>
 
+      {data.focoSemana && (
+        <p className="mt-1 text-sm text-muted">
+          <Linkify text={data.focoSemana} />
+        </p>
+      )}
+
       {yaCompletada && (
         <div className="mt-3 flex items-start gap-2 rounded-xl border border-border bg-surface p-3">
           <Check className="mt-0.5 size-4 shrink-0 text-primary" />
@@ -125,21 +135,35 @@ export default function ResumenSesionPage({ params }: PageProps) {
 
       <div className="mt-4 flex flex-col gap-2">
         {data.exercises?.map((ex) => (
-          <div key={ex.exerciseId} className="rounded-xl border border-border bg-surface p-3">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="font-semibold">{ex.nombre}</span>
-              {ex.objetivoHoy.pesoSugerido != null && (
-                <span className="shrink-0 text-sm font-semibold text-primary">
-                  {displayWeight(ex.objetivoHoy.pesoSugerido, unidad)}
-                  {unitSuffix(unidad)}
+          <div key={ex.exerciseId} className="flex items-center gap-2 rounded-xl border border-border bg-surface p-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-semibold">
+                  {ex.agrupacion ? <span className="mr-1 text-xs text-primary">{ex.agrupacion}</span> : null}
+                  {ex.nombre}
+                  {ex.esOpcional ? <span className="ml-1 text-xs font-normal text-muted">(opcional)</span> : null}
                 </span>
-              )}
+                {ex.objetivoHoy.pesoSugerido != null && (
+                  <span className="shrink-0 text-sm font-semibold text-primary">
+                    {displayWeight(ex.objetivoHoy.pesoSugerido, unidad)}
+                    {unitSuffix(unidad)}
+                    {ex.unilateral ? "/lado" : ""}
+                  </span>
+                )}
+              </div>
+              <div className="text-sm text-muted">
+                {[
+                  `${ex.seriesObjetivo} × ${formatRepsRange(ex)}`,
+                  formatRir(ex),
+                  `descanso ${formatDescanso(ex.descansoSeg, ex.descansoMaxSeg)}`,
+                  formatCalentamientos(ex.calentamientosMin, ex.calentamientosMax),
+                  ex.tecnicaUltimaSerie ? `+ ${TECNICA_INFO[ex.tecnicaUltimaSerie].corto}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </div>
             </div>
-            <div className="text-sm text-muted">
-              {ex.seriesObjetivo} × {formatRepsRange(ex)}
-              {ex.rirObjetivo != null ? ` · RIR ${ex.rirObjetivo}` : ""} · descanso{" "}
-              {formatDescanso(ex.descansoSeg)}
-            </div>
+            <VideoLink url={ex.videoUrl} variante="icono" />
           </div>
         ))}
       </div>

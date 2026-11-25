@@ -19,6 +19,7 @@ interface SesionParaMarkdown {
   nombre: string; // nombre de sesión o "Libre"
   duracionMin: number | null;
   energia1a5: number | null;
+  recuperacionPct?: number | null;
   suenoHoras: number | null;
   ejercicios: EjercicioParaMarkdown[];
   prsTexto: string;
@@ -42,6 +43,8 @@ export function generarMarkdownSesion(s: SesionParaMarkdown): string {
 
   const meta = [
     s.duracionMin != null ? `Duración: ${s.duracionMin} min` : null,
+    // Recuperación desde el Bloque 4; energía sólo en sesiones anteriores.
+    s.recuperacionPct != null ? `Recuperación: ${s.recuperacionPct} %` : null,
     s.energia1a5 != null ? `Energía: ${s.energia1a5}/5` : null,
     s.suenoHoras != null ? `Sueño previo: ${s.suenoHoras} h` : null,
   ].filter(Boolean);
@@ -58,7 +61,10 @@ export function generarMarkdownSesion(s: SesionParaMarkdown): string {
     const celdas = columnasSet.map((_, i) => {
       const set = ej.sets[i];
       if (!set) return "";
-      return set.tipo === "CALENTAMIENTO" ? `${set.pesoKg}×${set.reps} (cal.)` : `${set.pesoKg}×${set.reps}`;
+      const base = `${set.pesoKg}×${set.reps}`;
+      if (set.tipo === "CALENTAMIENTO") return `${base} (cal.)`;
+      if (set.tipo === "DROPSET") return `${base} (drop)`;
+      return base;
     });
     const ultimoRir = [...ej.sets].reverse().find((set) => set.rir != null)?.rir;
     const notas = ej.sets.map((set) => set.notas).filter(Boolean).join("; ");

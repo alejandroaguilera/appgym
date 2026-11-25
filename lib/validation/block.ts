@@ -14,7 +14,52 @@ export const templateExerciseSchema = z.object({
   agrupacion: z.string().nullable().optional(),
   esOpcional: z.boolean().default(false),
   condicion: z.string().nullable().optional(),
+  // Prescripción Min-Max (Bloque 4). El editor manual de bloques no tiene
+  // controles para esto: lo recibe del GET y lo devuelve intacto, para que
+  // guardar un bloque a mano no borre lo que el coach prescribió por MCP.
+  rirPorSerie: z.array(z.number().int().min(0).max(4)).default([]),
+  calentamientosMin: z.number().int().min(0).max(4).nullable().optional(),
+  calentamientosMax: z.number().int().min(0).max(4).nullable().optional(),
+  sustitutosIds: z.array(z.string()).max(3).default([]),
+  descansoMaxSeg: z.number().int().min(0).nullable().optional(),
+  tecnicaUltimaSerie: z
+    .enum(["PARCIALES_ESTIRAMIENTO", "DROP_SET", "MYO_REPS", "PAUSA_ESTATICA"])
+    .nullable()
+    .optional(),
+  repsPorSerie: z
+    .array(z.object({ min: z.number().int().min(1), max: z.number().int().min(1) }))
+    .nullable()
+    .optional(),
 });
+
+type TemplateExerciseInput = z.infer<typeof templateExerciseSchema>;
+
+// Los campos de un TemplateExercise tal como los escribe Prisma, compartido
+// por POST y PUT de /api/blocks. Vivía copiado en las dos rutas; con los
+// campos del Bloque 4 una copia desincronizada borraría prescripción.
+export function templateExerciseData(te: TemplateExerciseInput) {
+  return {
+    exerciseId: te.exerciseId,
+    orden: te.orden,
+    seriesObjetivo: te.seriesObjetivo,
+    repsMin: te.repsMin,
+    repsMax: te.repsMax,
+    unidadReps: te.unidadReps,
+    rirObjetivo: te.rirObjetivo,
+    descansoSeg: te.descansoSeg,
+    notas: te.notas,
+    agrupacion: te.agrupacion,
+    esOpcional: te.esOpcional,
+    condicion: te.condicion,
+    rirPorSerie: te.rirPorSerie,
+    calentamientosMin: te.calentamientosMin ?? null,
+    calentamientosMax: te.calentamientosMax ?? null,
+    sustitutosIds: te.sustitutosIds,
+    descansoMaxSeg: te.descansoMaxSeg ?? null,
+    tecnicaUltimaSerie: te.tecnicaUltimaSerie ?? null,
+    repsPorSerie: te.repsPorSerie ?? undefined,
+  };
+}
 
 export const sessionTemplateSchema = z.object({
   id: z.string().optional(),

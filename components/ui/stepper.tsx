@@ -40,6 +40,12 @@ export function Stepper({
     return clamp(next);
   };
 
+  // Dos steppers lado a lado en un teléfono dejan ~45 px para el número: a
+  // 24 px un peso de tres cifras en libras ("135") se cortaba. La tipografía
+  // baja con el largo en vez de recortar el valor que se está registrando.
+  const largo = String(value).length;
+  const tamano = largo >= 5 ? "text-base" : largo === 4 ? "text-lg" : largo === 3 ? "text-xl" : "text-2xl";
+
   return (
     <div className={cn("flex min-w-0 flex-1 flex-col items-center gap-1", className)}>
       <span className="text-xs uppercase tracking-wide text-muted">{label}</span>
@@ -60,7 +66,10 @@ export function Stepper({
             const n = Number(e.target.value);
             if (!Number.isNaN(n)) onChange(clamp(n));
           }}
-          className="w-full min-w-0 rounded-xl border border-border bg-surface-raised py-2 text-center text-2xl font-bold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className={cn(
+            "h-12 w-full min-w-0 rounded-xl border border-border bg-surface-raised px-0 text-center font-bold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+            tamano
+          )}
         />
         <button
           type="button"

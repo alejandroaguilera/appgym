@@ -15,6 +15,9 @@ export const setLogSchema = z.object({
   molestiaFlag: z.boolean(),
   molestiaZona: z.string().nullable(),
   molestiaNivel1a10: z.number().int().min(1).max(10).nullable(),
+  // Opcionales por compatibilidad con eventos viejos del outbox.
+  repsExtra: z.number().int().min(0).max(100).nullable().optional(),
+  segundosExtra: z.number().int().min(0).max(600).nullable().optional(),
   version: z.number().int().min(1).default(1),
 });
 

@@ -156,6 +156,7 @@ async function renderSesiones(sessions: SesionCargada[]): Promise<string[]> {
       nombre: template?.nombre ?? "Libre",
       duracionMin: session.duracionActivaSeg ? Math.round(session.duracionActivaSeg / 60) : null,
       energia1a5: session.energia1a5,
+      recuperacionPct: session.recuperacionPct,
       suenoHoras: session.suenoHorasPrevias,
       ejercicios,
       prsTexto:
@@ -227,7 +228,12 @@ async function markdownResumenSemanal(atletaId: string, desde: Date, hasta: Date
   const [sessions, block, metricInicio, metricFin, prs] = await Promise.all([
     prisma.sessionLog.findMany({
       where: { atletaId, estado: "COMPLETADA", archivadaEn: null, iniciadaEn: { gte: desde, lt: hasta } },
-      include: { setLogs: { where: { tipo: { not: "CALENTAMIENTO" } }, select: { pesoKg: true, reps: true } } },
+      include: {
+        setLogs: {
+          where: { tipo: { not: "CALENTAMIENTO" } },
+          select: { pesoKg: true, reps: true, exercise: { select: { unilateral: true } } },
+        },
+      },
     }),
     prisma.block.findFirst({ where: { atletaId, estado: "ACTIVO" }, include: { sessionTemplates: { select: { id: true } } } }),
     // BodyMetric.fecha es @db.Date — se compara en días calendario, no contra

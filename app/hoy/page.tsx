@@ -14,6 +14,7 @@ import { triggerFlush } from "@/lib/sync/flush";
 import { localDayString } from "@/lib/date";
 import type { SessionLogRecord, SessionContextRecord } from "@/lib/db/types";
 import type { WeekSummary } from "@/lib/logic/week-summary";
+import { Linkify } from "@/components/shared/Linkify";
 
 interface TodayResponse {
   atletaId: string;
@@ -212,7 +213,12 @@ export default function HoyPage() {
           {data.numeroSemana != null && (
             <p className="text-sm text-muted">
               Semana {data.numeroSemana}
-              {data.focoSemana ? ` · ${data.focoSemana}` : ""}
+              {data.focoSemana ? (
+                <>
+                  {" · "}
+                  <Linkify text={data.focoSemana} />
+                </>
+              ) : null}
             </p>
           )}
 

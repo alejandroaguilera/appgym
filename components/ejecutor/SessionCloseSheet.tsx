@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { Sheet } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { Chip } from "@/components/ui/chip";
 import { useUnidadPeso } from "@/lib/context/UnidadPesoContext";
 import { kgToLb, unitSuffix } from "@/lib/units";
+import { bandaRecuperacion } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 export interface SessionSummary {
   duracionMin: number;
@@ -26,7 +27,7 @@ interface SessionCloseSheetProps {
   summary: SessionSummary;
   prs: PRSummaryItem[] | "pending";
   closed: boolean;
-  onFinalizar: (energia1a5: number | null, nota: string) => void;
+  onFinalizar: (recuperacionPct: number | null, nota: string) => void;
   onDone: () => void;
 }
 
@@ -36,6 +37,14 @@ const PR_LABELS: Record<string, string> = {
   E1RM: "e1RM estimado",
   VOLUMEN: "Volumen de sesión",
 };
+
+const BANDA_CLASES = {
+  verde: "border-primary text-primary",
+  amarillo: "border-warning text-warning",
+  rojo: "border-danger text-danger",
+} as const;
+
+const BANDA_TEXTO = { verde: "Buena", amarillo: "Media", rojo: "Baja" } as const;
 
 // Resumen automático al cerrar (spec §4.4): duración, volumen, series,
 // PRs, comparación — calculado de inmediato desde IndexedDB, nunca
@@ -49,11 +58,18 @@ export function SessionCloseSheet({
   onFinalizar,
   onDone,
 }: SessionCloseSheetProps) {
-  const [energia, setEnergia] = useState<number | null>(null);
+  // Texto, no número: el campo tiene que poder quedar vacío (es opcional) y
+  // un <input type=number> controlado con 0 no distingue "vacío" de "cero".
+  const [recuperacion, setRecuperacion] = useState("");
   const [nota, setNota] = useState("");
   const { unidad } = useUnidadPeso();
   const volumenDisplay =
     unidad === "LB" ? Math.round(kgToLb(summary.volumenTotalKg)) : Math.round(summary.volumenTotalKg);
+
+  const pct = recuperacion.trim() === "" ? null : Number(recuperacion);
+  const pctValido = pct != null && Number.isInteger(pct) && pct >= 0 && pct <= 100;
+  const banda = pctValido ? bandaRecuperacion(pct) : null;
+  const pctInvalido = pct != null && !pctValido;
 
   return (
     <Sheet open={open} onOpenChange={closed ? () => {} : onOpenChange} title="Cerrar sesión">
@@ -85,14 +101,34 @@ export function SessionCloseSheet({
           </Button>
         ) : (
           <>
+            {/* Recuperación del reloj en lugar de la energía 1-5 (Bloque 4,
+                §4). Opcional: cerrar sin capturarla funciona igual. */}
             <div>
-              <span className="text-xs uppercase tracking-wide text-muted">Energía (1-5)</span>
-              <div className="mt-1.5 flex gap-2">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <Chip key={n} selected={energia === n} onClick={() => setEnergia(n)}>
-                    {n}
-                  </Chip>
-                ))}
+              <label htmlFor="recuperacion" className="text-xs uppercase tracking-wide text-muted">
+                Recuperación de hoy (%) · opcional
+              </label>
+              <div className="mt-1.5 flex items-center gap-3">
+                <input
+                  id="recuperacion"
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={100}
+                  placeholder="—"
+                  value={recuperacion}
+                  onChange={(e) => setRecuperacion(e.target.value)}
+                  className={cn(
+                    "h-14 w-28 rounded-xl border-2 bg-surface-raised text-center text-2xl font-bold tabular-nums focus-visible:outline-none",
+                    banda ? BANDA_CLASES[banda] : pctInvalido ? "border-danger" : "border-border"
+                  )}
+                />
+                <span className={cn("text-sm", banda ? BANDA_CLASES[banda].split(" ")[1] : "text-muted")}>
+                  {banda
+                    ? BANDA_TEXTO[banda]
+                    : pctInvalido
+                      ? "Entre 0 y 100"
+                      : "El score de tu reloj"}
+                </span>
               </div>
             </div>
 
@@ -106,7 +142,11 @@ export function SessionCloseSheet({
               />
             </div>
 
-            <Button size="xl" onClick={() => onFinalizar(energia, nota.trim())}>
+            <Button
+              size="xl"
+              disabled={pctInvalido}
+              onClick={() => onFinalizar(pctValido ? pct : null, nota.trim())}
+            >
               Finalizar
             </Button>
           </>

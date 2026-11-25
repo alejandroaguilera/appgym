@@ -32,6 +32,8 @@ export async function upsertSetLog(sessionLogId: string, input: SetLogInput) {
       molestiaFlag: data.molestiaFlag,
       molestiaZona: data.molestiaZona,
       molestiaNivel1a10: data.molestiaNivel1a10,
+      repsExtra: data.repsExtra ?? null,
+      segundosExtra: data.segundosExtra ?? null,
       version: data.version,
     },
     update: {
@@ -44,6 +46,9 @@ export async function upsertSetLog(sessionLogId: string, input: SetLogInput) {
       molestiaFlag: data.molestiaFlag,
       molestiaZona: data.molestiaZona,
       molestiaNivel1a10: data.molestiaNivel1a10,
+      // undefined (cliente viejo que no manda el campo) = no tocar.
+      repsExtra: data.repsExtra,
+      segundosExtra: data.segundosExtra,
       version: data.version,
     },
   });

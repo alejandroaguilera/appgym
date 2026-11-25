@@ -78,6 +78,14 @@ export default function BlockEditorPage({ params }: PageProps) {
               notas: string | null;
               esOpcional: boolean;
               condicion: string | null;
+              agrupacion: string | null;
+              rirPorSerie: number[];
+              calentamientosMin: number | null;
+              calentamientosMax: number | null;
+              sustitutosIds: string[];
+              descansoMaxSeg: number | null;
+              tecnicaUltimaSerie: string | null;
+              repsPorSerie: unknown;
             }[];
           }) => ({
             key: crypto.randomUUID(),
@@ -99,6 +107,16 @@ export default function BlockEditorPage({ params }: PageProps) {
                 notas: te.notas ?? "",
                 esOpcional: te.esOpcional,
                 condicion: te.condicion ?? "",
+                passthrough: {
+                  agrupacion: te.agrupacion,
+                  rirPorSerie: te.rirPorSerie,
+                  calentamientosMin: te.calentamientosMin,
+                  calentamientosMax: te.calentamientosMax,
+                  sustitutosIds: te.sustitutosIds,
+                  descansoMaxSeg: te.descansoMaxSeg,
+                  tecnicaUltimaSerie: te.tecnicaUltimaSerie,
+                  repsPorSerie: te.repsPorSerie,
+                },
               })
             ),
           })
@@ -152,6 +170,7 @@ export default function BlockEditorPage({ params }: PageProps) {
         templateExercises: st.templateExercises
           .filter((te) => te.exerciseId)
           .map((te, j) => ({
+            ...te.passthrough,
             exerciseId: te.exerciseId,
             orden: j,
             seriesObjetivo: te.seriesObjetivo,

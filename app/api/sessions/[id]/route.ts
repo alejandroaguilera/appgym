@@ -10,8 +10,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     where: { id },
     include: {
       setLogs: {
-        orderBy: [{ exerciseId: "asc" }, { numeroSerie: "asc" }],
-        include: { exercise: { select: { nombre: true, grupoMuscularPrimario: true } } },
+        // Por hora y no por número: calentamientos, series y bajadas se
+        // numeran cada uno por su cuenta y así salen en el orden en que se hicieron.
+        orderBy: [{ exerciseId: "asc" }, { completadaEn: "asc" }],
+        include: { exercise: { select: { nombre: true, grupoMuscularPrimario: true, unilateral: true } } },
       },
     },
   });

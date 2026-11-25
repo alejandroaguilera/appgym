@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Users, Download, Camera, Copy, RotateCw, Check, Archive, ArchiveRestore } from "lucide-react";
+import Link from "next/link";
+import { Users, Download, Camera, Copy, RotateCw, Check, Archive, ArchiveRestore, ChevronRight, Dumbbell } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ interface Settings {
   nombre: string;
   email: string;
   exportToken: string | null;
+  repsMinimasRestriccion: number | null;
 }
 
 interface ArchivedSession {
@@ -29,10 +31,28 @@ export default function PerfilPage() {
   const [archivadas, setArchivadas] = useState<ArchivedSession[] | null>(null);
   const [copiado, setCopiado] = useState(false);
   const [regenerando, setRegenerando] = useState(false);
+  // Texto para que el campo pueda quedar vacío mientras se escribe.
+  const [repsMinimas, setRepsMinimas] = useState("");
+  const [guardandoReps, setGuardandoReps] = useState(false);
 
   async function loadSettings() {
     const res = await fetch("/api/settings");
-    setPerfil(await res.json());
+    const data: Settings = await res.json();
+    setPerfil(data);
+    setRepsMinimas(data.repsMinimasRestriccion != null ? String(data.repsMinimasRestriccion) : "");
+  }
+
+  // null = sin restricción. Es lo que leen ajustar_semana y crear_bloque del
+  // coach y el chat de equivalencias (Bloque 4, §10).
+  async function guardarRepsMinimas(valor: number | null) {
+    setGuardandoReps(true);
+    await fetch("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ repsMinimasRestriccion: valor }),
+    }).catch(() => {});
+    await loadSettings();
+    setGuardandoReps(false);
   }
 
   async function loadArchivadas() {
@@ -90,6 +110,68 @@ export default function PerfilPage() {
             <Chip selected={unidad === "LB"} onClick={() => setUnidad("LB")}>
               lb
             </Chip>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Link href="/perfil/mi-gym">
+        <Card className="flex items-center gap-3 p-4">
+          <Dumbbell className="size-5 shrink-0 text-primary" />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">Mi gym</p>
+            <p className="text-sm text-muted">Lo que tu gym no tiene y qué haces en su lugar.</p>
+          </div>
+          <ChevronRight className="size-5 shrink-0 text-muted" />
+        </Card>
+      </Link>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Restricción de reps</CardTitle>
+          <CardDescription>
+            Mínimo de repeticiones por serie que tu coach debe respetar (por ejemplo, por indicación del fisio).
+            Sin restricción, puede prescribir cualquier rango.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2.5">
+          <p className="text-sm">
+            {perfil == null
+              ? "…"
+              : perfil.repsMinimasRestriccion != null
+                ? `Activa: mínimo ${perfil.repsMinimasRestriccion} reps por serie.`
+                : "Sin restricción."}
+          </p>
+          <div className="flex items-center gap-2">
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={50}
+              placeholder="reps"
+              aria-label="Repeticiones mínimas"
+              value={repsMinimas}
+              onChange={(e) => setRepsMinimas(e.target.value)}
+              className="h-11 w-24 rounded-xl border border-border bg-surface-raised text-center text-lg font-semibold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={
+                guardandoReps ||
+                !Number.isInteger(Number(repsMinimas)) ||
+                Number(repsMinimas) < 1 ||
+                Number(repsMinimas) > 50 ||
+                Number(repsMinimas) === perfil?.repsMinimasRestriccion
+              }
+              onClick={() => guardarRepsMinimas(Number(repsMinimas))}
+            >
+              Guardar
+            </Button>
+            {perfil?.repsMinimasRestriccion != null && (
+              <Button variant="outline" size="sm" disabled={guardandoReps} onClick={() => guardarRepsMinimas(null)}>
+                Quitar
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>

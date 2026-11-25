@@ -1,8 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { localDayString, dateOnlyString, localDateRangeBounds } from "@/lib/date";
-import { sumVolumenKg } from "@/lib/logic/volumen";
+import { esSerieDeTrabajo, sumVolumenKg } from "@/lib/logic/volumen";
 import { resolveCycleForDate } from "@/lib/logic/week-cycle";
 import { incrementoLb, kgALb } from "@/lib/mcp/units";
+import { salidaMinMax } from "@/lib/mcp/prescripcion";
 
 // Techo de sesiones por respuesta. No es un límite de la base sino de lo que
 // cabe razonablemente en una respuesta de herramienta; al alcanzarlo se dice
@@ -28,7 +29,7 @@ export async function historial(
     );
   }
 
-  const [sesiones, totalSesiones, prs, metricas, bloques] = await Promise.all([
+  const [sesiones, totalSesiones, prs, metricas, bloques, equivalencias] = await Promise.all([
     prisma.sessionLog.findMany({
       where: { atletaId, archivadaEn: null, iniciadaEn: rango },
       orderBy: { iniciadaEn: "asc" },
@@ -36,7 +37,7 @@ export async function historial(
       include: {
         setLogs: {
           orderBy: [{ exerciseId: "asc" }, { numeroSerie: "asc" }],
-          include: { exercise: { select: { nombre: true, grupoMuscularPrimario: true } } },
+          include: { exercise: { select: { nombre: true, grupoMuscularPrimario: true, unilateral: true } } },
         },
       },
     }),
@@ -62,15 +63,49 @@ export async function historial(
           include: {
             templateExercises: {
               orderBy: { orden: "asc" },
-              include: { exercise: { select: { nombre: true, equipo: true, incrementoMinimoKg: true } } },
+              include: {
+                exercise: { select: { nombre: true, equipo: true, incrementoMinimoKg: true, unilateral: true } },
+              },
             },
           },
         },
         weekOverrides: { orderBy: { numeroSemana: "asc" } },
         weekCycles: { orderBy: { numeroSemana: "asc" } },
+        weekPrescriptions: {
+          orderBy: [{ numeroSemana: "asc" }, { orden: "asc" }],
+          include: {
+            exercise: { select: { nombre: true, equipo: true, incrementoMinimoKg: true, unilateral: true } },
+          },
+        },
+      },
+    }),
+    // Las equivalencias decididas en el rango (Bloque 4, §9.4): qué no se
+    // pudo hacer, por qué y con qué se sustituyó.
+    prisma.equivalenciaEjercicio.findMany({
+      where: { atletaId, createdAt: rango },
+      orderBy: { createdAt: "asc" },
+      include: {
+        exerciseOrigen: { select: { nombre: true } },
+        exerciseSustituto: { select: { nombre: true } },
       },
     }),
   ]);
+
+  // Nombres de los sustitutos prescritos, que se guardan como ids sueltos.
+  const idsSustitutos = [
+    ...new Set(
+      bloques.flatMap((b) => [
+        ...b.sessionTemplates.flatMap((t) => t.templateExercises.flatMap((te) => te.sustitutosIds)),
+        ...b.weekPrescriptions.flatMap((p) => p.sustitutosIds),
+      ])
+    ),
+  ];
+  const nombres = new Map(
+    (idsSustitutos.length
+      ? await prisma.exercise.findMany({ where: { id: { in: idsSustitutos } }, select: { id: true, nombre: true } })
+      : []
+    ).map((e) => [e.id, e.nombre])
+  );
 
   // Etiquetar cada sesión con la semana que el atleta realmente vio cuando la
   // entrenó. Calcularla por calendario daría otro número.
@@ -124,12 +159,41 @@ export async function historial(
           rir_objetivo: te.rirObjetivo,
           descanso_seg: te.descansoSeg,
           incremento_minimo_lb: incrementoLb(te.exercise),
-          es_opcional: te.esOpcional,
-          // La prescripción de carga NO se guarda: la app la calcula por
-          // doble progresión a partir de la última sesión. Esta nota es hoy
-          // el único texto de prescripción por ejercicio que existe.
+          unilateral: te.exercise.unilateral,
+          ...salidaMinMax(te, nombres),
+          // La plantilla no guarda carga: sin prescripción semanal la app la
+          // calcula por doble progresión a partir de la última sesión.
           nota: te.notas,
         })),
+      })),
+      // Lo que el coach prescribió semana por semana con ajustar_semana. Es
+      // el "contra qué" real de cada sesión: cuando una (semana, sesión)
+      // aparece aquí, esta lista sustituyó por completo a la de la plantilla.
+      prescripciones_semanales: [...new Set(b.weekPrescriptions.map((p) => p.numeroSemana))].map((n) => ({
+        numero_semana: n,
+        sesiones: b.sessionTemplates
+          .map((t) => ({
+            letra: t.clave,
+            ejercicios: b.weekPrescriptions
+              .filter((p) => p.numeroSemana === n && p.sessionTemplateId === t.id)
+              .map((p) => ({
+                ejercicio_id: p.exerciseId,
+                nombre: p.exercise.nombre,
+                orden: p.orden,
+                series: p.seriesObjetivo,
+                reps_min: p.repsMin,
+                reps_max: p.repsMax,
+                unidad_reps:
+                  p.unidadReps ?? t.templateExercises.find((te) => te.exerciseId === p.exerciseId)?.unidadReps ?? "REPS",
+                rir_objetivo: p.rirObjetivo,
+                peso_objetivo_lb: p.pesoObjetivoKg != null ? kgALb(p.pesoObjetivoKg) : null,
+                unilateral: p.exercise.unilateral,
+                descanso_seg: p.descansoSeg,
+                ...salidaMinMax(p, nombres),
+                nota: p.nota,
+              })),
+          }))
+          .filter((s) => s.ejercicios.length > 0),
       })),
     })),
 
@@ -137,7 +201,10 @@ export async function historial(
     // que las excluye de todo conteo: el coach ve el dato crudo y distingue
     // solo entre un entrenamiento y un ejecutor que se abrió por error.
     sesiones: sesiones.map((s) => {
-      const trabajo = s.setLogs.filter((x) => x.tipo !== "CALENTAMIENTO");
+      // Tonelaje: todo lo que no es calentamiento (incluye las bajadas de un
+      // drop set). Series de trabajo: sólo TRABAJO/FALLO, sin las bajadas.
+      const noCalentamiento = s.setLogs.filter((x) => x.tipo !== "CALENTAMIENTO");
+      const trabajo = s.setLogs.filter((x) => esSerieDeTrabajo(x.tipo));
       const blockId = s.sessionTemplateId ? templateABloque.get(s.sessionTemplateId) : undefined;
       const ciclo = resolveCycleForDate(
         todosLosCiclos.filter((c) => !blockId || c.blockId === blockId),
@@ -152,12 +219,16 @@ export async function historial(
         numero_semana: ciclo?.numeroSemana ?? null,
         session_template_id: s.sessionTemplateId,
         duracion_activa_min: s.duracionActivaSeg ? Math.round(s.duracionActivaSeg / 60) : null,
+        // Score de recuperación del reloj (0-100) capturado al cerrar. Desde
+        // el Bloque 4 sustituye a energia_1a5, que sólo traen sesiones viejas.
+        recuperacion_pct: s.recuperacionPct,
         energia_1a5: s.energia1a5,
         sueno_horas_previas: s.suenoHorasPrevias,
         peso_corporal_kg: s.pesoCorporalKg,
         notas: s.notas,
         series_de_trabajo: trabajo.length,
-        volumen_lb: Math.round(kgALb(sumVolumenKg(trabajo))),
+        // Los ejercicios unilaterales cuentan doble: se registra un lado.
+        volumen_lb: Math.round(kgALb(sumVolumenKg(noCalentamiento))),
         ...(incluirSeries
           ? {
               series: s.setLogs.map((set) => ({
@@ -167,8 +238,16 @@ export async function historial(
                 numero_serie: set.numeroSerie,
                 peso_lb: kgALb(set.pesoKg),
                 reps: set.reps,
+                // true = peso_lb y reps son de UN lado (convención del
+                // ejecutor para unilaterales); el volumen ya los cuenta doble.
+                unilateral: set.exercise.unilateral,
                 rir: set.rir,
+                // TRABAJO | CALENTAMIENTO | DROPSET (bajada de un drop set) | FALLO
                 tipo: set.tipo,
+                // Técnica de intensidad tras la última serie: parciales o
+                // myo-reps en reps_extra, pausa estática en segundos_extra.
+                reps_extra: set.repsExtra,
+                segundos_extra: set.segundosExtra,
                 es_pr: set.esPr,
                 molestia: set.molestiaFlag
                   ? { zona: set.molestiaZona, nivel_1a10: set.molestiaNivel1a10 }
@@ -179,6 +258,25 @@ export async function historial(
           : {}),
       };
     }),
+
+    equivalencias: equivalencias.map((q) => ({
+      id: q.id,
+      fecha: localDayString(q.createdAt),
+      ejercicio_origen_id: q.exerciseOrigenId,
+      ejercicio_origen: q.exerciseOrigen.nombre,
+      sustituto_id: q.exerciseSustitutoId,
+      sustituto: q.exerciseSustituto?.nombre ?? null,
+      propuesta_fuera_de_catalogo: q.propuestaFueraCatalogo,
+      motivo: q.motivo,
+      permanente: q.permanente,
+      origen: q.origen,
+      pregunta_usuario: q.preguntaUsuario,
+      respuesta_ia: q.respuestaIa,
+      nota: q.nota,
+      session_log_id: q.sessionLogId,
+      revisada_por_coach: q.revisadaPorCoachEn != null,
+      revocada: q.revocadaEn != null,
+    })),
 
     prs: prs.map((pr) => ({
       ejercicio: pr.exercise.nombre,

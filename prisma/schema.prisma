@@ -81,6 +81,28 @@ enum TipoPR {
   VOLUMEN
 }
 
+// Técnica de intensidad que se aplica DESPUÉS de la última serie de trabajo
+// (Min-Max, semanas 8-12 de la Fase 1 y bloque 2 de la Fase 2).
+enum TecnicaIntensidad {
+  PARCIALES_ESTIRAMIENTO
+  DROP_SET
+  MYO_REPS
+  PAUSA_ESTATICA
+}
+
+enum MotivoEquivalencia {
+  SIN_EQUIPO
+  OCUPADO
+  MOLESTIA
+  PREFERENCIA
+}
+
+enum OrigenEquivalencia {
+  CHAT_IA
+  SUSTITUCION_MANUAL
+  COACH
+}
+
 enum FuenteMetric {
   MANUAL
   OMRON_CSV
@@ -90,14 +112,17 @@ enum FuenteMetric {
 // ── Usuarios ─────────────────────────────────────────────────────────────
 
 model User {
-  id          String     @id @default(cuid())
-  email       String     @unique
-  nombre      String
-  rol         Rol        @default(ATLETA)
-  zonaHoraria String     @default("America/Mexico_City")
-  unidadPeso  UnidadPeso @default(KG)
-  exportToken String?    @unique
-  createdAt   DateTime   @default(now())
+  id                     String     @id @default(cuid())
+  email                  String     @unique
+  nombre                 String
+  rol                    Rol        @default(ATLETA)
+  zonaHoraria            String     @default("America/Mexico_City")
+  unidadPeso             UnidadPeso @default(KG)
+  exportToken            String?    @unique
+  // Mínimo de reps por serie que el coach debe respetar (indicación del
+  // fisio). null = sin restricción: las herramientas del MCP no advierten.
+  repsMinimasRestriccion Int?
+  createdAt              DateTime   @default(now())
 }
 
 // ── Catálogo de ejercicios ──────────────────────────────────────────────
@@ -118,10 +143,12 @@ model Exercise {
   videoUrl              String?
   createdAt             DateTime         @default(now())
 
-  templateExercises TemplateExercise[]
-  setLogs           SetLog[]
-  personalRecords   PersonalRecord[]
-  weekPrescriptions WeekPrescription[]
+  templateExercises      TemplateExercise[]
+  setLogs                SetLog[]
+  personalRecords        PersonalRecord[]
+  weekPrescriptions      WeekPrescription[]
+  equivalenciasOrigen    EquivalenciaEjercicio[] @relation("EquivalenciaOrigen")
+  equivalenciasSustituto EquivalenciaEjercicio[] @relation("EquivalenciaSustituto")
 
   @@index([nombre])
 }
@@ -167,20 +194,36 @@ model SessionTemplate {
 }
 
 model TemplateExercise {
-  id                String     @id @default(cuid())
-  sessionTemplateId String
-  exerciseId        String
-  orden             Int
-  seriesObjetivo    Int
-  repsMin           Int
-  repsMax           Int?
-  unidadReps        UnidadReps @default(REPS)
-  rirObjetivo       Int?
-  descansoSeg       Int
-  notas             String?
-  agrupacion        String?
-  esOpcional        Boolean    @default(false)
-  condicion         String?
+  id                 String             @id @default(cuid())
+  sessionTemplateId  String
+  exerciseId         String
+  orden              Int
+  seriesObjetivo     Int
+  repsMin            Int
+  repsMax            Int?
+  unidadReps         UnidadReps         @default(REPS)
+  rirObjetivo        Int?
+  descansoSeg        Int
+  notas              String?
+  agrupacion         String?
+  esOpcional         Boolean            @default(false)
+  condicion          String?
+  // ── Prescripción Min-Max (Bloque 4) ──
+  // RIR por serie. [] = todas las series usan rirObjetivo. Si no está vacío,
+  // su largo es seriesObjetivo y rirObjetivo guarda el último valor.
+  rirPorSerie        Int[]              @default([])
+  // Series de calentamiento prescritas (rango). El protocolo de porcentajes
+  // se elige por el máximo; ver lib/logic/calentamientos.ts.
+  calentamientosMin  Int?
+  calentamientosMax  Int?
+  // Sustitutos elegidos por el autor del programa, en orden (máx. 3).
+  sustitutosIds      String[]           @default([])
+  // Tope del descanso cuando se prescribe en rango; descansoSeg es el mínimo.
+  descansoMaxSeg     Int?
+  tecnicaUltimaSerie TecnicaIntensidad?
+  // Rango de reps por serie: lista de { min, max } de largo seriesObjetivo.
+  // null = todas las series usan repsMin/repsMax (que guardan el de la 1ª).
+  repsPorSerie       Json?
 
   sessionTemplate SessionTemplate @relation(fields: [sessionTemplateId], references: [id], onDelete: Cascade)
   exercise        Exercise        @relation(fields: [exerciseId], references: [id])
@@ -217,22 +260,45 @@ model WeekOverride {
 // esa sesión en esa semana — no un parche sobre la plantilla. Así el coach
 // puede meter y sacar ejercicios sin tocar el bloque.
 model WeekPrescription {
-  id                String   @id @default(cuid())
-  blockId           String
-  numeroSemana      Int
-  sessionTemplateId String
-  exerciseId        String
-  orden             Int
-  seriesObjetivo    Int
-  repsMin           Int
-  repsMax           Int?
-  rirObjetivo       Int?
+  id                 String             @id @default(cuid())
+  blockId            String
+  numeroSemana       Int
+  sessionTemplateId  String
+  exerciseId         String
+  orden              Int
+  seriesObjetivo     Int
+  repsMin            Int
+  repsMax            Int?
+  rirObjetivo        Int?
   // null = "no prescribo carga, deja que la app la calcule". Distinto de 0.
-  pesoObjetivoKg    Float?
-  descansoSeg       Int?
-  nota              String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  pesoObjetivoKg     Float?
+  descansoSeg        Int?
+  nota               String?
+  // null = hereda la unidad de la plantilla (o REPS si el ejercicio no está
+  // en ella). Existe para poder prescribir un colgado en segundos una semana.
+  unidadReps         UnidadReps?
+  esOpcional         Boolean            @default(false)
+  // Superserie: ejercicios con la misma agrupación se ejecutan seguidos y el
+  // descanso corre sólo después del último del grupo.
+  agrupacion         String?
+  // ── Prescripción Min-Max (Bloque 4) ──
+  // RIR por serie. [] = todas las series usan rirObjetivo. Si no está vacío,
+  // su largo es seriesObjetivo y rirObjetivo guarda el último valor.
+  rirPorSerie        Int[]              @default([])
+  // Series de calentamiento prescritas (rango). El protocolo de porcentajes
+  // se elige por el máximo; ver lib/logic/calentamientos.ts.
+  calentamientosMin  Int?
+  calentamientosMax  Int?
+  // Sustitutos elegidos por el autor del programa, en orden (máx. 3).
+  sustitutosIds      String[]           @default([])
+  // Tope del descanso cuando se prescribe en rango; descansoSeg es el mínimo.
+  descansoMaxSeg     Int?
+  tecnicaUltimaSerie TecnicaIntensidad?
+  // Rango de reps por serie: lista de { min, max } de largo seriesObjetivo.
+  // null = todas las series usan repsMin/repsMax (que guardan el de la 1ª).
+  repsPorSerie       Json?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
 
   block           Block           @relation(fields: [blockId], references: [id], onDelete: Cascade)
   sessionTemplate SessionTemplate @relation(fields: [sessionTemplateId], references: [id], onDelete: Cascade)
@@ -249,12 +315,12 @@ model WeekPrescription {
 // reloj y podía aplicar el RIR de la semana siguiente a media rotación.
 // El ciclo abierto es el que tiene `cerradaEn` null; sólo hay uno por bloque.
 model WeekCycle {
-  id           String    @id @default(cuid())
-  atletaId     String
-  blockId      String
-  numeroSemana Int
-  iniciadaEn   DateTime
-  cerradaEn    DateTime?
+  id            String    @id @default(cuid())
+  atletaId      String
+  blockId       String
+  numeroSemana  Int
+  iniciadaEn    DateTime
+  cerradaEn     DateTime?
   // El mensaje de celebración se cachea aquí a propósito: se genera una sola
   // vez por ciclo. Sin esto, cada render de Hoy con la semana completa
   // dispararía otra llamada a la API de Grok — y otro mensaje distinto.
@@ -262,8 +328,8 @@ model WeekCycle {
   mensajeOrigen String? // "IA" | "FALLBACK"
   // El atleta cerró el overlay de felicitación. La semana no avanza sola:
   // este es el punto donde revisa sus resultados antes de pasar a la N+1.
-  celebradaEn DateTime?
-  createdAt   DateTime  @default(now())
+  celebradaEn   DateTime?
+  createdAt     DateTime  @default(now())
 
   block Block @relation(fields: [blockId], references: [id], onDelete: Cascade)
 
@@ -300,7 +366,10 @@ model SessionLog {
   finalizadaEn       DateTime?
   estado             EstadoSessionLog @default(EN_PROGRESO)
   duracionActivaSeg  Int?
+  // Se dejó de pedir en el Bloque 4; se conserva por el historial.
   energia1a5         Int?
+  // Score de recuperación del reloj (0-100) capturado al cerrar la sesión.
+  recuperacionPct    Int?
   suenoHorasPrevias  Float?
   pesoCorporalKg     Float?
   notas              String?
@@ -337,6 +406,10 @@ model SetLog {
   molestiaZona      String?
   molestiaNivel1a10 Int?
   esPr              Boolean  @default(false)
+  // Técnicas de intensidad tras la última serie: parciales/myo-reps van en
+  // repsExtra, la pausa estática en segundosExtra. Ninguno cuenta para PRs.
+  repsExtra         Int?
+  segundosExtra     Int?
   version           Int      @default(1)
   createdAt         DateTime @default(now())
 
@@ -345,6 +418,38 @@ model SetLog {
 
   @@index([sessionLogId])
   @@index([exerciseId, completadaEn])
+}
+
+// ── Equivalencias (memoria de "qué hago en lugar de…") ───────────────────
+//
+// Cada vez que Alejandro sustituye un ejercicio (por el chat de IA, por un
+// sustituto prescrito o por la búsqueda) puede decir por qué. Lo que se
+// decide queda aquí para que el coach no vuelva a prescribir lo que el gym no
+// tiene. Un ejercicio está "no disponible" si tiene una equivalencia
+// `permanente` sin `revocadaEn`: se calcula, no hay flag en Exercise.
+model EquivalenciaEjercicio {
+  // Lo genera el cliente (UUID) cuando nace en el ejecutor: el alta viaja
+  // por el outbox offline y tiene que ser idempotente.
+  id                     String             @id @default(cuid())
+  atletaId               String
+  exerciseOrigenId       String // el que no se puede hacer
+  exerciseSustitutoId    String? // null = lo propuesto no está en el catálogo
+  motivo                 MotivoEquivalencia
+  permanente             Boolean // true para SIN_EQUIPO; editable
+  preguntaUsuario        String?
+  respuestaIa            String?
+  propuestaFueraCatalogo String?
+  nota                   String?
+  origen                 OrigenEquivalencia
+  sessionLogId           String?
+  revisadaPorCoachEn     DateTime?
+  revocadaEn             DateTime? // "ya lo tengo"
+  createdAt              DateTime           @default(now())
+
+  exerciseOrigen    Exercise  @relation("EquivalenciaOrigen", fields: [exerciseOrigenId], references: [id])
+  exerciseSustituto Exercise? @relation("EquivalenciaSustituto", fields: [exerciseSustitutoId], references: [id])
+
+  @@index([atletaId, exerciseOrigenId])
 }
 
 // ── Análisis ─────────────────────────────────────────────────────────────

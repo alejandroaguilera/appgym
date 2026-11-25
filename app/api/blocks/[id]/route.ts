@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { blockSchema } from "@/lib/validation/block";
+import { blockSchema, templateExerciseData } from "@/lib/validation/block";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -60,20 +60,7 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
             notas: st.notas,
             duracionEstimadaMin: st.duracionEstimadaMin,
             templateExercises: {
-              create: st.templateExercises.map((te) => ({
-                exerciseId: te.exerciseId,
-                orden: te.orden,
-                seriesObjetivo: te.seriesObjetivo,
-                repsMin: te.repsMin,
-                repsMax: te.repsMax,
-                unidadReps: te.unidadReps,
-                rirObjetivo: te.rirObjetivo,
-                descansoSeg: te.descansoSeg,
-                notas: te.notas,
-                agrupacion: te.agrupacion,
-                esOpcional: te.esOpcional,
-                condicion: te.condicion,
-              })),
+              create: st.templateExercises.map(templateExerciseData),
             },
           })),
         },

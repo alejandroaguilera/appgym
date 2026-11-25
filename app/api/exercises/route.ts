@@ -1,20 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { exerciseCreateSchema } from "@/lib/validation/exercise";
+import { getAthleteId } from "@/lib/athlete";
+import { idsNoDisponibles } from "@/lib/logic/disponibilidad";
 
 // Catalog is small (a few dozen rows), so alias substring matching (spec
 // §3: "press banca" must find "press de banca con barra") is done in
 // application code rather than fighting Prisma's exact-match array filters.
 export async function GET(req: NextRequest) {
-  const q = req.nextUrl.searchParams.get("q")?.trim().toLowerCase();
-  const all = await prisma.exercise.findMany({ orderBy: { nombre: "asc" } });
-  const exercises = q
+  const q = req.nextUrl.searchParams.get("q")?.trim().toLowerCase() ?? "";
+  const [all, noDisponibles] = await Promise.all([
+    prisma.exercise.findMany({ orderBy: { nombre: "asc" } }),
+    idsNoDisponibles(await getAthleteId()),
+  ]);
+  const filtrados = q
     ? all.filter(
-        (e) =>
-          e.nombre.toLowerCase().includes(q) ||
-          e.alias.some((a) => a.toLowerCase().includes(q))
+        (e) => e.nombre.toLowerCase().includes(q) || e.alias.some((a) => a.toLowerCase().includes(q))
       )
     : all;
+  // `disponible` se calcula (equivalencia permanente vigente), no es columna:
+  // la búsqueda del ejecutor lo usa para avisar antes de sustituir por algo
+  // que el gym tampoco tiene. La fila trae también videoUrl y unilateral, que
+  // el ejecutor necesita al sustituir.
+  const exercises = filtrados.map((e) => ({ ...e, disponible: !noDisponibles.has(e.id) }));
   return NextResponse.json({ exercises });
 }
 

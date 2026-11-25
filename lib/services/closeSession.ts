@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { detectPRs, type HistoricalBests, type DetectedPR } from "@/lib/logic/prs";
-import { SET_NO_CALENTAMIENTO } from "@/lib/logic/volumen";
+import { SET_DE_TRABAJO } from "@/lib/logic/volumen";
 
 interface ExercisePR extends DetectedPR {
   exerciseId: string;
@@ -9,7 +9,20 @@ interface ExercisePR extends DetectedPR {
 // §6.2: run once a session transitions to COMPLETADA. Evaluates PRs per
 // exercise (ignoring calentamiento sets) against the athlete's history
 // excluding this session, persists them, and flags the winning SetLogs.
-export async function detectAndSavePRs(sessionLogId: string, atletaId: string): Promise<ExercisePR[]> {
+//
+// Sólo compiten las series de trabajo (SET_DE_TRABAJO): ni calentamientos ni
+// las bajadas de un drop set, que son carga reducida a propósito. Y de cada
+// serie sólo cuentan `pesoKg` y `reps`: `repsExtra` (parciales, myo-reps) y
+// `segundosExtra` (pausa estática) nunca se suman, así que una técnica de
+// intensidad no puede fabricar un récord (Bloque 4, §11).
+//
+// `logradoEn` existe para el cierre automático de sesiones abandonadas: un PR
+// de una sesión de agosto cerrada en noviembre se logró en agosto.
+export async function detectAndSavePRs(
+  sessionLogId: string,
+  atletaId: string,
+  logradoEn: Date = new Date()
+): Promise<ExercisePR[]> {
   // Idempotencia: el cierre de sesión puede llegar al servidor más de una
   // vez (el fetch inmediato de la revelación de PRs y el fallback de
   // sendBeacon pueden competir por el mismo cierre). Este UPDATE es el
@@ -26,7 +39,7 @@ export async function detectAndSavePRs(sessionLogId: string, atletaId: string): 
   if (claim.count === 0) return [];
 
   const sets = await prisma.setLog.findMany({
-    where: { sessionLogId, ...SET_NO_CALENTAMIENTO },
+    where: { sessionLogId, ...SET_DE_TRABAJO },
   });
   if (sets.length === 0) return [];
 
@@ -57,7 +70,7 @@ export async function detectAndSavePRs(sessionLogId: string, atletaId: string): 
         pesoKg: pr.pesoKg,
         reps: pr.reps,
         setLogId: pr.setLogId,
-        logradoEn: new Date(),
+        logradoEn,
         prAnteriorValor: pr.prAnteriorValor,
         estimacionBajaConfianza: pr.estimacionBajaConfianza,
       })),
@@ -80,7 +93,7 @@ async function getHistoricalBests(
   const priorSets = await prisma.setLog.findMany({
     where: {
       exerciseId,
-      ...SET_NO_CALENTAMIENTO,
+      ...SET_DE_TRABAJO,
       sessionLogId: { not: excludeSessionLogId },
       sessionLog: { atletaId, estado: "COMPLETADA" },
     },

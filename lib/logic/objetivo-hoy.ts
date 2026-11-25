@@ -12,6 +12,10 @@ interface ObjetivoHoyParams {
   repsMax: number | null;
   rirObjetivo: number | null;
   incrementoMinimoKg: number;
+  // Con rangos distintos por serie (Fase 2: 1 × 4-6 y luego 1 × 20) las series
+  // no comparten ni carga ni tope, así que sólo la PRIMERA es comparable entre
+  // sesiones: es la de referencia. repsMin/repsMax ya traen su rango.
+  soloPrimeraSerie?: boolean;
 }
 
 export interface ObjetivoHoy {
@@ -24,7 +28,10 @@ export interface ObjetivoHoy {
 // this exercise against the target reps/RIR to decide whether to push
 // weight or reps next.
 export function calcObjetivoHoy(params: ObjetivoHoyParams): ObjetivoHoy {
-  const { ultimaSesionSetsTrabajo, repsMin, repsMax, rirObjetivo, incrementoMinimoKg } = params;
+  const { repsMin, repsMax, rirObjetivo, incrementoMinimoKg } = params;
+  const ultimaSesionSetsTrabajo = params.soloPrimeraSerie
+    ? params.ultimaSesionSetsTrabajo.slice(0, 1)
+    : params.ultimaSesionSetsTrabajo;
 
   if (ultimaSesionSetsTrabajo.length === 0) {
     return {

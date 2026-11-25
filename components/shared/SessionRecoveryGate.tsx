@@ -3,12 +3,29 @@
 import { useEffect, useState, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import { getInProgressSessionLog } from "@/lib/db/sessionLogs";
-import { saveSessionLog } from "@/lib/db/sessionLogs";
+import { saveSessionLog, aplicarCierreDelServidor } from "@/lib/db/sessionLogs";
 import { initSyncListeners, triggerFlush } from "@/lib/sync/flush";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+
+async function consultarCierreDelServidor(
+  id: string
+): Promise<{ estado: "COMPLETADA" | "ABANDONADA"; finalizadaEn: Date | null } | null> {
+  try {
+    const res = await fetch(`/api/sessions/${id}`, { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return null;
+    const { session } = await res.json();
+    if (session?.estado !== "COMPLETADA" && session?.estado !== "ABANDONADA") return null;
+    return {
+      estado: session.estado,
+      finalizadaEn: session.finalizadaEn ? new Date(session.finalizadaEn) : null,
+    };
+  } catch {
+    return null;
+  }
+}
 
 // §5.4: on load, a session left `en_progreso` reopens directly into the
 // executor — no dashboard flash. If it's been running 6h+, ask instead of
@@ -38,6 +55,17 @@ export function SessionRecoveryGate({ children }: { children: React.ReactNode })
         const alreadyThere = pathname === `/ejecutor/${session.id}`;
 
         if (age >= SIX_HOURS_MS) {
+          // Puede que el servidor ya la haya cerrado sola (12 h sin
+          // actividad). Entonces no hay nada que preguntar: se refleja ese
+          // cierre aquí y se sigue. Sin red, o si sigue abierta allá, cae a la
+          // pregunta de siempre.
+          const cerrada = await consultarCierreDelServidor(session.id);
+          if (cancelled) return;
+          if (cerrada) {
+            await aplicarCierreDelServidor(session.id, cerrada.estado, cerrada.finalizadaEn);
+            setPhase("ready");
+            return;
+          }
           staleSessionId.current = session.id;
           setPhase("stale");
           return;

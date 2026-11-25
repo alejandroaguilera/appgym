@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAthleteId } from "@/lib/athlete";
-import { blockSchema } from "@/lib/validation/block";
+import { blockSchema, templateExerciseData } from "@/lib/validation/block";
 
 export async function GET() {
   const atletaId = await getAthleteId();
@@ -42,20 +42,7 @@ export async function POST(req: NextRequest) {
           notas: st.notas,
           duracionEstimadaMin: st.duracionEstimadaMin,
           templateExercises: {
-            create: st.templateExercises.map((te) => ({
-              exerciseId: te.exerciseId,
-              orden: te.orden,
-              seriesObjetivo: te.seriesObjetivo,
-              repsMin: te.repsMin,
-              repsMax: te.repsMax,
-              unidadReps: te.unidadReps,
-              rirObjetivo: te.rirObjetivo,
-              descansoSeg: te.descansoSeg,
-              notas: te.notas,
-              agrupacion: te.agrupacion,
-              esOpcional: te.esOpcional,
-              condicion: te.condicion,
-            })),
+            create: st.templateExercises.map(templateExerciseData),
           },
         })),
       },
