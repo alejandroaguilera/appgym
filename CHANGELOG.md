@@ -385,5 +385,24 @@ el spec no cerraba, o donde el dato del spec no cuadró:
   sí se guarda sin red: viaja por el mismo outbox que las series.
 - **Duración de una sesión cerrada sola:** del inicio a la última serie. Las
   pausas viven sólo en el teléfono y no se pueden descontar.
+- **El descanso espera a la técnica.** En una última serie con técnica de
+  intensidad el temporizador no arranca al confirmar la serie sino al tocar
+  "Listo · descansar" o al registrar la segunda bajada.
+- **Sustituir con series ya hechas** deja el renglón del ejercicio original
+  cerrado con lo que se hizo y abre el sustituto debajo con las series que
+  faltan. Sin series hechas, lo reemplaza como siempre.
+- **Los sustitutos de una sesión ya iniciada** son los que eran disponibles al
+  iniciarla: si el coach marca uno como no disponible a media sesión, sigue
+  apareciendo hasta la siguiente.
 - **`estado.tiene_ajuste` no cambió:** sigue mirando sólo la nota de la semana,
   no las prescripciones por ejercicio.
+
+**Revisión cruzada.** Las migraciones de catálogo las escribió GPT-6.2 Sol y
+las revisó Claude; el resto lo escribió Claude y lo revisó Sol. De esa
+revisión salieron, ya corregidos: la guarda contra reabrir sesiones pasó a ser
+atómica (la condición va en el propio `UPDATE`); una sesión que el servidor
+abandonó por vacía se recupera si después llegan series atrasadas del
+teléfono; "Ya lo tengo" revoca todas las equivalencias permanentes del
+ejercicio; la doble progresión mide cada serie contra su RIR; un doble toque en
+Confirmar ya no duplica series; y los conteos de series del listado de
+historial y de `estado` dejaron de sumar calentamientos y bajadas.

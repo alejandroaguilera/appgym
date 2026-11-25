@@ -149,11 +149,9 @@ export async function GET(req: NextRequest) {
               // rangos por serie es la de referencia para subir carga (§12).
               repsMin: item.repsMin,
               repsMax: item.repsMax,
-              // El RIR contra el que se mide la primera serie es el suyo.
-              rirObjetivo:
-                item.repsPorSerie.length > 0 && item.rirPorSerie.length > 0
-                  ? item.rirPorSerie[0]
-                  : item.rirObjetivo,
+              rirObjetivo: item.rirObjetivo,
+              // Cada serie se mide contra su propio RIR.
+              rirPorSerie: item.rirPorSerie,
               incrementoMinimoKg: item.exercise.incrementoMinimoKg,
               soloPrimeraSerie: item.repsPorSerie.length > 0,
             });

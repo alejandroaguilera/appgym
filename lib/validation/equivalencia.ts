@@ -9,7 +9,9 @@ export const equivalenciaCreateSchema = z.object({
   motivo: z.enum(["SIN_EQUIPO", "OCUPADO", "MOLESTIA", "PREFERENCIA"]),
   // COACH no entra por aquí: esas las crea el MCP (ajustar_equivalencia).
   origen: z.enum(["CHAT_IA", "SUSTITUCION_MANUAL"]),
-  preguntaUsuario: z.string().max(1000).nullable().optional(),
+  // Mismo tope que un mensaje del chat (app/api/ai/equivalencia): lo que el
+  // chat aceptó tiene que poder guardarse.
+  preguntaUsuario: z.string().max(1200).nullable().optional(),
   respuestaIa: z.string().max(4000).nullable().optional(),
   propuestaFueraCatalogo: z.string().max(200).nullable().optional(),
   sessionLogId: z.string().nullable().optional(),

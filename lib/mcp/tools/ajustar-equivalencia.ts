@@ -60,26 +60,33 @@ export async function ajustarEquivalencia(atletaId: string, args: AjustarEquival
       ...(args.nota !== undefined ? { nota: args.nota } : {}),
     };
 
-    await prisma.equivalenciaEjercicio.update({
-      where: { id: actual.id },
-      data:
-        args.accion === "revocar"
-          ? { ...(args.nota !== undefined ? { nota: args.nota } : {}), revocadaEn: actual.revocadaEn ?? ahora, revisadaPorCoachEn: actual.revisadaPorCoachEn ?? ahora }
-          : {
-              ...correcciones,
-              revisadaPorCoachEn: ahora,
-              // "fijar" sobre una revocada la vuelve a poner en vigor.
-              ...(args.accion === "fijar" ? { revocadaEn: null } : {}),
-            },
+    // Una sola transacción: corregir esta y, al fijar, revocar las que
+    // compiten con ella. A medias quedarían dos equivalencias mandando.
+    await prisma.$transaction(async (tx) => {
+      await tx.equivalenciaEjercicio.update({
+        where: { id: actual.id },
+        data:
+          args.accion === "revocar"
+            ? {
+                ...(args.nota !== undefined ? { nota: args.nota } : {}),
+                revocadaEn: actual.revocadaEn ?? ahora,
+                revisadaPorCoachEn: actual.revisadaPorCoachEn ?? ahora,
+              }
+            : {
+                ...correcciones,
+                revisadaPorCoachEn: ahora,
+                // "fijar" sobre una revocada la vuelve a poner en vigor.
+                ...(args.accion === "fijar" ? { revocadaEn: null } : {}),
+              },
+      });
+      if (args.accion === "fijar") {
+        await tx.equivalenciaEjercicio.updateMany({
+          where: { atletaId, exerciseOrigenId: actual.exerciseOrigenId, revocadaEn: null, id: { not: actual.id } },
+          data: { revocadaEn: ahora, revisadaPorCoachEn: ahora },
+        });
+      }
     });
     equivalenciaId = actual.id;
-
-    if (args.accion === "fijar") {
-      await prisma.equivalenciaEjercicio.updateMany({
-        where: { atletaId, exerciseOrigenId: actual.exerciseOrigenId, revocadaEn: null, id: { not: actual.id } },
-        data: { revocadaEn: ahora, revisadaPorCoachEn: ahora },
-      });
-    }
   } else {
     const origenId = args.exercise_origen_id!;
     const origen = await prisma.exercise.findUnique({ where: { id: origenId }, select: { id: true } });
@@ -114,18 +121,22 @@ export async function ajustarEquivalencia(atletaId: string, args: AjustarEquival
     } else {
       // revisar / revocar por ejercicio: aplica a todas las vigentes de ese
       // ejercicio. Es el "ya lo tiene" dicho sin buscar el id.
-      const { count } = await prisma.equivalenciaEjercicio.updateMany({
+      // Se fijan primero las filas afectadas: la que se devuelve tiene que
+      // ser una de ellas, no "la más nueva del ejercicio" (que puede ser una
+      // ya revocada de antes).
+      const afectadas = await prisma.equivalenciaEjercicio.findMany({
         where: { atletaId, exerciseOrigenId: origenId, revocadaEn: null },
-        data: args.accion === "revocar" ? { revocadaEn: ahora, revisadaPorCoachEn: ahora } : { revisadaPorCoachEn: ahora },
+        orderBy: { createdAt: "desc" },
+        select: { id: true },
       });
-      if (count === 0) {
+      if (afectadas.length === 0) {
         throw new ErrorAccionable("Ese ejercicio no tiene equivalencias vigentes. Para crear una usa accion \"fijar\" con sustituto_id.");
       }
-      const ultima = await prisma.equivalenciaEjercicio.findFirst({
-        where: { atletaId, exerciseOrigenId: origenId },
-        orderBy: { createdAt: "desc" },
+      await prisma.equivalenciaEjercicio.updateMany({
+        where: { id: { in: afectadas.map((f) => f.id) } },
+        data: args.accion === "revocar" ? { revocadaEn: ahora, revisadaPorCoachEn: ahora } : { revisadaPorCoachEn: ahora },
       });
-      equivalenciaId = ultima!.id;
+      equivalenciaId = afectadas[0].id;
     }
   }
 

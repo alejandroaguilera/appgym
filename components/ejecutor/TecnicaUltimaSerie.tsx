@@ -28,6 +28,9 @@ interface TecnicaUltimaSerieProps {
   onRepsExtra: (v: number | null) => void;
   onSegundosExtra: (v: number | null) => void;
   onAgregarBajada: () => void;
+  // true = ya se tocó "Listo" (o el drop set se completó): el descanso corre.
+  terminada: boolean;
+  onTerminar: () => void;
 }
 
 // Técnicas de intensidad tras la última serie (Bloque 4, §11). La frase es
@@ -44,6 +47,8 @@ export function TecnicaUltimaSerie({
   onRepsExtra,
   onSegundosExtra,
   onAgregarBajada,
+  terminada,
+  onTerminar,
 }: TecnicaUltimaSerieProps) {
   const { unidad } = useUnidadPeso();
   const info = TECNICA_INFO[tecnica];
@@ -98,6 +103,13 @@ export function TecnicaUltimaSerie({
             <p className="text-center text-sm text-muted">Las {DROP_SET_MAX_BAJADAS} bajadas están registradas.</p>
           )}
         </div>
+      )}
+
+      {/* El descanso no corre mientras se hace la técnica: arranca aquí. */}
+      {!terminada && (
+        <Button className="mt-3 w-full" onClick={onTerminar}>
+          Listo · descansar
+        </Button>
       )}
     </div>
   );

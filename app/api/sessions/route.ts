@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getAthleteId } from "@/lib/athlete";
-import { SET_NO_CALENTAMIENTO, sumVolumenKg } from "@/lib/logic/volumen";
+import { SET_DE_TRABAJO, SET_NO_CALENTAMIENTO, sumVolumenKg } from "@/lib/logic/volumen";
 
 export async function GET(req: NextRequest) {
   const atletaId = await getAthleteId();
@@ -21,7 +21,8 @@ export async function GET(req: NextRequest) {
     orderBy: [{ finalizadaEn: "desc" }, { iniciadaEn: "desc" }],
     take: limit,
     include: {
-      _count: { select: { setLogs: true } },
+      // "Series" en el historial son las de trabajo: sin calentamientos ni bajadas.
+      _count: { select: { setLogs: { where: SET_DE_TRABAJO } } },
       setLogs: {
         where: SET_NO_CALENTAMIENTO,
         select: { pesoKg: true, reps: true, exercise: { select: { unilateral: true } } },

@@ -16,6 +16,10 @@ interface ObjetivoHoyParams {
   // no comparten ni carga ni tope, así que sólo la PRIMERA es comparable entre
   // sesiones: es la de referencia. repsMin/repsMax ya traen su rango.
   soloPrimeraSerie?: boolean;
+  // RIR prescrito serie a serie (ej. [1, 0]). Cada serie se mide contra el
+  // suyo: con un solo número (el de la última, 0) la primera serie a RIR 1
+  // nunca "alcanzaba el objetivo" y la carga no subía aunque todo se cumpliera.
+  rirPorSerie?: number[];
 }
 
 export interface ObjetivoHoy {
@@ -53,9 +57,15 @@ export function calcObjetivoHoy(params: ObjetivoHoyParams): ObjetivoHoy {
   // una conversión desde lb) — nunca debe mostrarse un peso sin limpiar.
   const ultimoPeso = Math.round(ultimaSesionSetsTrabajo[ultimaSesionSetsTrabajo.length - 1].pesoKg * 100) / 100;
 
-  const todasAlcanzaronObjetivo = ultimaSesionSetsTrabajo.every(
-    (s) => s.reps >= objetivoReps && (rirObjetivo == null || (s.rir ?? 99) <= rirObjetivo)
-  );
+  const rirDe = (i: number): number | null => {
+    const lista = params.rirPorSerie;
+    if (lista && lista.length > 0) return lista[Math.min(i, lista.length - 1)];
+    return rirObjetivo;
+  };
+  const todasAlcanzaronObjetivo = ultimaSesionSetsTrabajo.every((s, i) => {
+    const rir = rirDe(i);
+    return s.reps >= objetivoReps && (rir == null || (s.rir ?? 99) <= rir);
+  });
 
   if (todasAlcanzaronObjetivo) {
     const pesoSugerido = roundToIncrement(ultimoPeso * 1.05, incrementoMinimoKg);

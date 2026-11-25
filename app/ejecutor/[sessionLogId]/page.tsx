@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useCallback, useEffect, useMemo, useState } from "react";
+import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { ExecutorHeader } from "@/components/ejecutor/ExecutorHeader";
@@ -11,7 +11,7 @@ import { ExerciseActionsSheet, type OrigenSustitucion } from "@/components/ejecu
 import { MotivoSustitucionSheet } from "@/components/ejecutor/MotivoSustitucionSheet";
 import type { EleccionEquivalencia } from "@/components/shared/EquivalenciaChat";
 import { guardarEquivalencia, type MotivoEquivalencia } from "@/lib/db/equivalencias";
-import { ajustarPorSerie } from "@/lib/logic/prescripcion";
+import { ajustarPorSerie, DROP_SET_MAX_BAJADAS } from "@/lib/logic/prescripcion";
 import { esSerieDeTrabajo } from "@/lib/logic/volumen";
 import { SessionCloseSheet, type PRSummaryItem } from "@/components/ejecutor/SessionCloseSheet";
 import { DiscardSessionSheet } from "@/components/ejecutor/DiscardSessionSheet";
@@ -154,18 +154,70 @@ export default function EjecutorPage({ params }: PageProps) {
     return map;
   }, [setLogs]);
 
+  // Lo último que se sabe de las series, legible desde un callback sin
+  // esperar al siguiente render, y el candado de "se está guardando una".
+  // Sin esto dos toques seguidos en Confirmar calculaban los dos sobre la
+  // misma lista: dos series con el mismo número, o una tercera bajada.
+  const setLogsRef = useRef<SetLogRecord[]>([]);
+  useEffect(() => {
+    setLogsRef.current = setLogs;
+  }, [setLogs]);
+  const guardandoSerie = useRef(false);
+
+  // Lo que sigue a una serie terminada (con su técnica, si la trae): pasar al
+  // siguiente ejercicio de la superserie, o descansar si era el último.
+  const avanzarODescansar = useCallback(
+    async (exercise: ExerciseContext, series: SetLogRecord[]) => {
+      if (!sessionLog) return;
+      const grupo = exercise.agrupacion
+        ? (gruposRutina.find((g) => g.items.some((e) => e.exerciseId === exercise.exerciseId))?.items ?? [])
+        : [];
+      const pendiente = (e: ExerciseContext) =>
+        series.filter((s) => s.exerciseId === e.exerciseId && esSerieDeTrabajo(s.tipo)).length < e.seriesObjetivo;
+      const posicion = grupo.findIndex((e) => e.exerciseId === exercise.exerciseId);
+      const siguienteDelGrupo = grupo.slice(posicion + 1).find(pendiente);
+
+      // Superserie: mientras quede otro ejercicio del grupo en esta vuelta no
+      // hay descanso — se pasa directo a él.
+      if (grupo.length > 1 && siguienteDelGrupo) {
+        setExpandedId(siguienteDelGrupo.exerciseId);
+        return;
+      }
+
+      const timer: RestTimerRecord = {
+        sessionLogId: sessionLog.id,
+        exerciseId: exercise.exerciseId,
+        templateExerciseId: exercise.templateExerciseId,
+        startedAt: Date.now(),
+        durationSec: exercise.descansoSeg,
+        maxSec: exercise.descansoMaxSeg ?? null,
+        status: "running",
+      };
+      await startRestTimer(timer);
+      setRestTimer(timer);
+      // Fin de la vuelta: la siguiente arranca en el primero del grupo que
+      // todavía tenga series.
+      const primeroPendiente = grupo.find(pendiente);
+      if (grupo.length > 1 && primeroPendiente) setExpandedId(primeroPendiente.exerciseId);
+    },
+    [sessionLog, gruposRutina]
+  );
+
   const handleConfirm = useCallback(
     async (
       exercise: ExerciseContext,
       input: { pesoKg: number; reps: number; rir: number | null },
       tipoPedido?: TipoSet
     ) => {
-      if (!sessionLog) return;
+      if (!sessionLog || guardandoSerie.current) return;
+      guardandoSerie.current = true;
+      try {
       unlockAudio();
 
+      const setLogs = setLogsRef.current;
       const now = new Date();
       const id = crypto.randomUUID();
-      const confirmedForExercise = setsByExercise.get(exercise.exerciseId) ?? [];
+      const confirmedForExercise = setLogs.filter((s) => s.exerciseId === exercise.exerciseId);
       // Los ejercicios de la sección "Calentamiento" sólo registran
       // calentamiento. En la rutina el tipo lo decide quién llama: serie de
       // trabajo (por defecto), calentamiento prescrito o bajada de drop set.
@@ -173,10 +225,13 @@ export default function EjecutorPage({ params }: PageProps) {
       const tipo: TipoSet = isCalentamiento ? "CALENTAMIENTO" : (tipoPedido ?? "TRABAJO");
       // Cada clase se numera por separado: la "serie 1" del historial es la
       // primera de trabajo aunque haya habido tres calentamientos antes.
-      const numeroSerie =
-        confirmedForExercise.filter((s) =>
-          tipo === "TRABAJO" ? esSerieDeTrabajo(s.tipo) : s.tipo === tipo
-        ).length + 1;
+      const deLaClase = confirmedForExercise.filter((s) =>
+        tipo === "TRABAJO" ? esSerieDeTrabajo(s.tipo) : s.tipo === tipo
+      );
+      if (tipo === "DROPSET" && deLaClase.length >= DROP_SET_MAX_BAJADAS) return;
+      // Máximo + 1 y no "cuántas hay + 1": tras borrar una serie intermedia,
+      // contar reutilizaba un número que seguía ocupado.
+      const numeroSerie = deLaClase.reduce((max, s) => Math.max(max, s.numeroSerie), 0) + 1;
       const record: SetLogRecord = {
         id,
         sessionLogId: sessionLog.id,
@@ -208,47 +263,35 @@ export default function EjecutorPage({ params }: PageProps) {
       }
       setSetLogs(nextSetLogs);
 
-      if (tipo !== "CALENTAMIENTO") {
-        // Superserie: mientras quede otro ejercicio del grupo por hacer en
-        // esta vuelta, no hay descanso — se pasa directo a él. El temporizador
-        // corre sólo después del último.
-        const grupo = exercise.agrupacion
-          ? (gruposRutina.find((g) => g.items.some((e) => e.exerciseId === exercise.exerciseId))?.items ?? [])
-          : [];
-        const seriesDe = (e: ExerciseContext) =>
-          nextSetLogs.filter((s) => s.exerciseId === e.exerciseId && esSerieDeTrabajo(s.tipo)).length;
-        const pendiente = (e: ExerciseContext) => seriesDe(e) < e.seriesObjetivo;
-        const posicion = grupo.findIndex((e) => e.exerciseId === exercise.exerciseId);
-        const siguienteDelGrupo = grupo.slice(posicion + 1).find(pendiente);
-        // Si este ejercicio acaba de terminar y trae técnica de intensidad, se
-        // queda abierto: la técnica va inmediatamente después de la serie.
-        const tecnicaEnCurso =
-          exercise.tecnicaUltimaSerie != null && tipo === "TRABAJO" && !pendiente(exercise);
+      setLogsRef.current = nextSetLogs;
 
-        if (grupo.length > 1 && siguienteDelGrupo) {
-          if (!tecnicaEnCurso) setExpandedId(siguienteDelGrupo.exerciseId);
-        } else {
-          const timer: RestTimerRecord = {
-            sessionLogId: sessionLog.id,
-            exerciseId: exercise.exerciseId,
-            templateExerciseId: exercise.templateExerciseId,
-            startedAt: Date.now(),
-            durationSec: exercise.descansoSeg,
-            maxSec: exercise.descansoMaxSeg ?? null,
-            status: "running",
-          };
-          await startRestTimer(timer);
-          setRestTimer(timer);
-          // Fin de la vuelta: la siguiente arranca en el primero del grupo
-          // que todavía tenga series.
-          const primeroPendiente = grupo.find(pendiente);
-          if (grupo.length > 1 && primeroPendiente && !tecnicaEnCurso) setExpandedId(primeroPendiente.exerciseId);
-        }
+      // El descanso (o el paso al siguiente ejercicio de la superserie) viene
+      // después de TERMINAR la serie, y una serie con técnica de intensidad no
+      // termina al confirmarla: faltan las bajadas, las reps extra o la pausa.
+      // En ese caso espera al "Listo" de la técnica (handleTecnicaTerminada) o
+      // a la última bajada del drop set.
+      if (tipo === "TRABAJO") {
+        const hechas = nextSetLogs.filter(
+          (s) => s.exerciseId === exercise.exerciseId && esSerieDeTrabajo(s.tipo)
+        ).length;
+        const tecnicaPendiente = exercise.tecnicaUltimaSerie != null && hechas === exercise.seriesObjetivo;
+        if (!tecnicaPendiente) await avanzarODescansar(exercise, nextSetLogs);
+      } else if (tipo === "DROPSET" && deLaClase.length + 1 >= DROP_SET_MAX_BAJADAS) {
+        await avanzarODescansar(exercise, nextSetLogs);
       }
 
       void triggerFlush();
+      } finally {
+        guardandoSerie.current = false;
+      }
     },
-    [sessionLog, setLogs, setsByExercise, gruposRutina]
+    [sessionLog, avanzarODescansar]
+  );
+
+  // "Listo" en la técnica de intensidad: ahora sí terminó la serie.
+  const handleTecnicaTerminada = useCallback(
+    (exercise: ExerciseContext) => void avanzarODescansar(exercise, setLogsRef.current),
+    [avanzarODescansar]
   );
 
   // Corrige una serie ya confirmada. Lo usan el formulario de edición y la
@@ -260,6 +303,7 @@ export default function EjecutorPage({ params }: PageProps) {
       if (!target) return;
       const updated: SetLogRecord = { ...target, ...patch, version: target.version + 1 };
       await saveSetLog(updated);
+      setLogsRef.current = setLogsRef.current.map((s) => (s.id === id ? updated : s));
       setSetLogs((prev) => prev.map((s) => (s.id === id ? updated : s)));
       void triggerFlush();
     },
@@ -345,7 +389,7 @@ export default function EjecutorPage({ params }: PageProps) {
     const prescrito = target.sustituidoDe ?? { id: target.exerciseId, nombre: target.nombre };
     const regresaAlPrescrito = newExercise.id === prescrito.id;
 
-    void patchExercise(actionsTargetId, {
+    const delSustituto: Partial<ExerciseContext> = {
       exerciseId: newExercise.id,
       nombre: newExercise.nombre,
       grupoMuscularPrimario: newExercise.grupoMuscularPrimario,
@@ -357,8 +401,45 @@ export default function EjecutorPage({ params }: PageProps) {
       sustituidoDe: regresaAlPrescrito ? null : prescrito,
       sustitutos: (target.sustitutos ?? []).filter((s) => s.id !== newExercise.id),
       calentamientosSaltados: 0,
-    });
-    if (expandedId === actionsTargetId) setExpandedId(newExercise.id);
+    };
+
+    const hechas = setLogs.filter((s) => s.exerciseId === target.exerciseId && esSerieDeTrabajo(s.tipo)).length;
+    if (hechas > 0 && context) {
+      // Ya hay series de trabajo en este ejercicio (la máquina se ocupó a
+      // media vuelta). Esas series son de ESE ejercicio: su renglón se queda,
+      // cerrado en lo que se hizo, y el sustituto entra debajo con las series
+      // que faltan. Reemplazar el renglón las dejaba huérfanas: desaparecían
+      // de la pantalla y el volumen perdía su "por lado".
+      const restantes = Math.max(1, target.seriesObjetivo - hechas);
+      const cerrado: ExerciseContext = {
+        ...target,
+        seriesObjetivo: hechas,
+        rirPorSerie: target.rirPorSerie?.slice(0, hechas),
+        repsPorSerie: target.repsPorSerie?.slice(0, hechas),
+        tecnicaUltimaSerie: null,
+        sustitutos: [],
+      };
+      const nuevo: ExerciseContext = {
+        ...target,
+        ...delSustituto,
+        seriesObjetivo: restantes,
+        rirPorSerie: target.rirPorSerie?.slice(hechas),
+        repsPorSerie: target.repsPorSerie?.slice(hechas),
+        // Ya se calentó con el ejercicio anterior.
+        calentamientosMin: null,
+        calentamientosMax: null,
+      };
+      const updatedContext = {
+        ...context,
+        exercises: context.exercises.flatMap((e) => (e.exerciseId === target.exerciseId ? [cerrado, nuevo] : [e])),
+      };
+      setContext(updatedContext);
+      void saveSessionContext(updatedContext);
+      setExpandedId(newExercise.id);
+    } else {
+      void patchExercise(actionsTargetId, delSustituto);
+      if (expandedId === actionsTargetId) setExpandedId(newExercise.id);
+    }
 
     if (!regresaAlPrescrito) {
       setMotivoPendiente({
@@ -659,6 +740,7 @@ export default function EjecutorPage({ params }: PageProps) {
                 onSaltarCalentamientos={(saltados) =>
                   void patchExercise(ex.exerciseId, { calentamientosSaltados: saltados })
                 }
+                onTecnicaTerminada={() => handleTecnicaTerminada(ex)}
                 onMolestia={() => setMolestiaTargetId(ex.exerciseId)}
                 onAbrirAcciones={() => openActionsFor(ex.exerciseId)}
               />

@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getAthleteId } from "@/lib/athlete";
 import { sessionLogSchema, type SessionLogInput } from "@/lib/validation/session";
@@ -8,6 +9,16 @@ import { sessionLogSchema, type SessionLogInput } from "@/lib/validation/session
 // Borrar cero filas la segunda vez es el resultado correcto.
 export async function deleteSessionLog(id: string): Promise<number> {
   const atletaId = await getAthleteId();
+  // Si el servidor ya la había cerrado sola y detectó PRs, esos PRs apuntan a
+  // series que están por desaparecer: se van con ellas. (Los de volumen de
+  // sesión no llevan serie asociada y no se pueden atribuir.)
+  const series = await prisma.setLog.findMany({
+    where: { sessionLogId: id, sessionLog: { atletaId } },
+    select: { id: true },
+  });
+  if (series.length > 0) {
+    await prisma.personalRecord.deleteMany({ where: { atletaId, setLogId: { in: series.map((x) => x.id) } } });
+  }
   const { count } = await prisma.sessionLog.deleteMany({ where: { id, atletaId } });
   return count;
 }
@@ -26,43 +37,56 @@ export async function deleteSessionLog(id: string): Promise<number> {
 export async function upsertSessionLog(input: SessionLogInput) {
   const data = sessionLogSchema.parse(input);
 
-  if (data.estado !== "COMPLETADA") {
-    const actual = await prisma.sessionLog.findUnique({ where: { id: data.id } });
-    const retrocede =
-      actual != null &&
-      (actual.estado === "COMPLETADA" || (actual.estado === "ABANDONADA" && data.estado === "EN_PROGRESO"));
-    if (retrocede) return actual;
+  const cierre = {
+    finalizadaEn: data.finalizadaEn ? new Date(data.finalizadaEn) : null,
+    estado: data.estado,
+    duracionActivaSeg: data.duracionActivaSeg,
+    energia1a5: data.energia1a5,
+    // undefined (cliente viejo que no manda el campo) = no tocar.
+    recuperacionPct: data.recuperacionPct,
+    suenoHorasPrevias: data.suenoHorasPrevias,
+    pesoCorporalKg: data.pesoCorporalKg,
+    notas: data.notas,
+    sincronizadaEn: new Date(),
+  };
+
+  const existente = await prisma.sessionLog.findUnique({ where: { id: data.id }, select: { id: true } });
+
+  if (!existente) {
+    try {
+      return await prisma.sessionLog.create({
+        data: {
+          ...cierre,
+          recuperacionPct: data.recuperacionPct ?? null,
+          id: data.id,
+          atletaId: data.atletaId,
+          scheduledSessionId: data.scheduledSessionId,
+          sessionTemplateId: data.sessionTemplateId,
+          iniciadaEn: new Date(data.iniciadaEn),
+        },
+      });
+    } catch (e) {
+      // Otro envío del mismo evento la creó entre la lectura y el alta: se
+      // sigue por el camino de actualización, que es idempotente.
+      if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
+    }
   }
 
-  return prisma.sessionLog.upsert({
-    where: { id: data.id },
-    create: {
-      id: data.id,
-      atletaId: data.atletaId,
-      scheduledSessionId: data.scheduledSessionId,
-      sessionTemplateId: data.sessionTemplateId,
-      iniciadaEn: new Date(data.iniciadaEn),
-      finalizadaEn: data.finalizadaEn ? new Date(data.finalizadaEn) : null,
-      estado: data.estado,
-      duracionActivaSeg: data.duracionActivaSeg,
-      energia1a5: data.energia1a5,
-      recuperacionPct: data.recuperacionPct ?? null,
-      suenoHorasPrevias: data.suenoHorasPrevias,
-      pesoCorporalKg: data.pesoCorporalKg,
-      notas: data.notas,
-      sincronizadaEn: new Date(),
-    },
-    update: {
-      finalizadaEn: data.finalizadaEn ? new Date(data.finalizadaEn) : null,
-      estado: data.estado,
-      duracionActivaSeg: data.duracionActivaSeg,
-      energia1a5: data.energia1a5,
-      // undefined (cliente viejo que no manda el campo) = no tocar.
-      recuperacionPct: data.recuperacionPct,
-      suenoHorasPrevias: data.suenoHorasPrevias,
-      pesoCorporalKg: data.pesoCorporalKg,
-      notas: data.notas,
-      sincronizadaEn: new Date(),
-    },
+  // La condición de estado va DENTRO del UPDATE, no en una lectura previa: así
+  // un cierre automático que ocurra justo en medio no puede ser pisado.
+  //   · COMPLETADA (cierre explícito) entra siempre.
+  //   · ABANDONADA sólo sobre una sesión que no esté COMPLETADA.
+  //   · EN_PROGRESO sólo sobre una que siga EN_PROGRESO.
+  const estadosQuePuedePisar =
+    data.estado === "COMPLETADA"
+      ? undefined
+      : data.estado === "ABANDONADA"
+        ? { in: ["EN_PROGRESO" as const, "ABANDONADA" as const] }
+        : ("EN_PROGRESO" as const);
+
+  await prisma.sessionLog.updateMany({
+    where: { id: data.id, ...(estadosQuePuedePisar ? { estado: estadosQuePuedePisar } : {}) },
+    data: cierre,
   });
+  return prisma.sessionLog.findUniqueOrThrow({ where: { id: data.id } });
 }

@@ -44,6 +44,10 @@ interface AccordionExerciseItemProps {
   onDeleteSet: (id: string) => void;
   onConfirmSet: (input: InputState, tipo?: TipoSet) => void;
   onSaltarCalentamientos: (saltados: number) => void;
+  // La técnica de intensidad de la última serie quedó hecha (o se omitió):
+  // es cuando de verdad termina la serie y toca descansar o pasar al
+  // siguiente ejercicio de la superserie.
+  onTecnicaTerminada?: () => void;
   onMolestia: () => void;
   onAbrirAcciones: () => void;
 }
@@ -103,6 +107,7 @@ export function AccordionExerciseItem({
   onDeleteSet,
   onConfirmSet,
   onSaltarCalentamientos,
+  onTecnicaTerminada,
   onMolestia,
   onAbrirAcciones,
 }: AccordionExerciseItemProps) {
@@ -128,6 +133,8 @@ export function AccordionExerciseItem({
   // Con las series planeadas hechas el formulario se guarda: lo siguiente
   // natural es la técnica o el siguiente ejercicio, no una serie de más.
   const [serieExtra, setSerieExtra] = useState(false);
+  // "Listo" de la técnica ya tocado para esta última serie.
+  const [tecnicaCerrada, setTecnicaCerrada] = useState(false);
 
   const seriesCompletadas = trabajo.length;
   const completo = seriesCompletadas >= exercise.seriesObjetivo;
@@ -139,6 +146,7 @@ export function AccordionExerciseItem({
     setInput(computeInitialInput(exercise, trabajo));
     setModoBajada(false);
     setSerieExtra(false);
+    setTecnicaCerrada(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exercise.exerciseId, trabajo.length]);
 
@@ -375,6 +383,13 @@ export function AccordionExerciseItem({
                 onRepsExtra={(v) => ultimaDeTrabajo && onPatchSet(ultimaDeTrabajo.id, { repsExtra: v })}
                 onSegundosExtra={(v) => ultimaDeTrabajo && onPatchSet(ultimaDeTrabajo.id, { segundosExtra: v })}
                 onAgregarBajada={abrirBajada}
+                // El drop set completo (2 bajadas) ya dispara el descanso solo.
+                terminada={tecnicaCerrada || (tecnica === "DROP_SET" && bajadas.length >= DROP_SET_MAX_BAJADAS)}
+                onTerminar={() => {
+                  setTecnicaCerrada(true);
+                  setModoBajada(false);
+                  onTecnicaTerminada?.();
+                }}
               />
             )}
 

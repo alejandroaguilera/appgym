@@ -5,6 +5,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { getInProgressSessionLog } from "@/lib/db/sessionLogs";
 import { saveSessionLog, aplicarCierreDelServidor } from "@/lib/db/sessionLogs";
 import { initSyncListeners, triggerFlush } from "@/lib/sync/flush";
+import { countPendingOutbox } from "@/lib/db/outbox";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 
@@ -59,7 +60,12 @@ export function SessionRecoveryGate({ children }: { children: React.ReactNode })
           // actividad). Entonces no hay nada que preguntar: se refleja ese
           // cierre aquí y se sigue. Sin red, o si sigue abierta allá, cae a la
           // pregunta de siempre.
-          const cerrada = await consultarCierreDelServidor(session.id);
+          // Primero se manda lo que el teléfono tenga pendiente: el servidor
+          // pudo haberla cerrado como vacía sin haber visto todavía sus
+          // series. Si algo no logra salir, no se confía en su veredicto.
+          await triggerFlush().catch(() => {});
+          const pendientes = await countPendingOutbox().catch(() => 1);
+          const cerrada = pendientes === 0 ? await consultarCierreDelServidor(session.id) : null;
           if (cancelled) return;
           if (cerrada) {
             await aplicarCierreDelServidor(session.id, cerrada.estado, cerrada.finalizadaEn);

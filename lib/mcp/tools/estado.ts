@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { localDayString, dateOnlyString, APP_TIME_ZONE } from "@/lib/date";
-import { SET_NO_CALENTAMIENTO } from "@/lib/logic/volumen";
+import { SET_DE_TRABAJO, SET_NO_CALENTAMIENTO } from "@/lib/logic/volumen";
 import { buildWeekSummary } from "@/lib/logic/week-summary";
 import { kgALb } from "@/lib/mcp/units";
 import { cerrarSesionesAbandonadas } from "@/lib/services/autoCloseSessions";
@@ -41,7 +41,7 @@ export async function estado(atletaId: string) {
     prisma.sessionLog.findFirst({
       where: { atletaId, estado: "COMPLETADA", archivadaEn: null, setLogs: { some: SET_NO_CALENTAMIENTO } },
       orderBy: { iniciadaEn: "desc" },
-      include: { _count: { select: { setLogs: true } } },
+      include: { _count: { select: { setLogs: { where: SET_DE_TRABAJO } } } },
     }),
     prisma.sessionLog.findFirst({
       where: { atletaId, estado: "EN_PROGRESO", archivadaEn: null },

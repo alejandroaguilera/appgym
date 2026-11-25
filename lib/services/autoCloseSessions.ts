@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { detectAndSavePRs } from "@/lib/services/closeSession";
+import { esSerieDeTrabajo } from "@/lib/logic/volumen";
 
 // Una sesión sin actividad en este tiempo ya no es un entrenamiento en curso:
 // nadie descansa doce horas entre series.
@@ -25,7 +26,10 @@ export interface CierreAutomatico {
 //   · con alguna serie que no sea calentamiento: COMPLETADA, con
 //     `finalizadaEn` en la hora de la última serie (la sesión terminó cuando
 //     dejó de entrenar, no cuando el servidor se dio cuenta) y detección de PRs;
-//   · sin ninguna: ABANDONADA.
+//   · sin ninguna: ABANDONADA, con `finalizadaEn` = `iniciadaEn`. Esa igualdad
+//     exacta es la marca de "la abandonó el servidor por vacía": si después
+//     llegan series atrasadas del teléfono, `upsertSetLog` la reconoce y la
+//     regresa a EN_PROGRESO para que el siguiente barrido la cierre bien.
 //
 // Corre de forma perezosa (en /api/today y al inicio de `estado`): no hay
 // cron en este despliegue y no hace falta — nadie ve el dato entre una
@@ -66,14 +70,18 @@ export async function cerrarSesionesAbandonadas(
     const ultimaActividad = ultimaSerie && ultimaSerie <= ahora ? ultimaSerie : (ultimaSerie ? ahora : s.iniciadaEn);
     if (ultimaActividad > limite) continue;
 
-    const conTrabajo = s.setLogs.some((set) => set.tipo !== "CALENTAMIENTO");
+    // Trabajo = series de trabajo. Ni calentamientos ni bajadas sueltas.
+    const conTrabajo = s.setLogs.some((set) => esSerieDeTrabajo(set.tipo));
     const estado = conTrabajo ? ("COMPLETADA" as const) : ("ABANDONADA" as const);
 
     const { count } = await prisma.sessionLog.updateMany({
-      where: { id: s.id, estado: "EN_PROGRESO" },
+      // Las dos condiciones se revalidan en el propio UPDATE: que siga
+      // EN_PROGRESO y que no haya entrado ninguna serie reciente desde que se
+      // leyó arriba (el outbox del teléfono puede estar drenando ahora mismo).
+      where: { id: s.id, estado: "EN_PROGRESO", setLogs: { none: { completadaEn: { gt: limite, lte: ahora } } } },
       data: {
         estado,
-        finalizadaEn: ultimaActividad,
+        finalizadaEn: conTrabajo ? ultimaActividad : s.iniciadaEn,
         // Aproximación honesta: del inicio a la última serie. Las pausas viven
         // sólo en el teléfono, así que no se pueden descontar.
         ...(conTrabajo
@@ -84,7 +92,7 @@ export async function cerrarSesionesAbandonadas(
     if (count === 0) continue; // otra llamada la cerró, o el atleta la cerró a mano
 
     if (conTrabajo) await detectAndSavePRs(s.id, atletaId, ultimaActividad);
-    cierres.push({ sessionLogId: s.id, estado, finalizadaEn: ultimaActividad });
+    cierres.push({ sessionLogId: s.id, estado, finalizadaEn: conTrabajo ? ultimaActividad : s.iniciadaEn });
   }
 
   return cierres;
