@@ -1,5 +1,12 @@
 import type { ExerciseContext } from "@/lib/db/types";
 
+export const BLOCK_ESTADO_LABEL: Record<string, string> = {
+  BORRADOR: "Borrador",
+  ACTIVO: "Activo",
+  COMPLETADO: "Completado",
+  ARCHIVADO: "Archivado",
+};
+
 export function formatRepsRange(exercise: Pick<ExerciseContext, "repsMin" | "repsMax" | "unidadReps">): string {
   const { repsMin, repsMax, unidadReps } = exercise;
   const range = repsMax != null && repsMax !== repsMin ? `${repsMin}-${repsMax}` : `${repsMin}`;

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { BLOCK_ESTADO_LABEL } from "@/lib/format";
 
 interface BlockListItem {
   id: string;
@@ -14,13 +15,6 @@ interface BlockListItem {
   estado: string;
   sessionTemplates: { id: string }[];
 }
-
-const ESTADO_LABEL: Record<string, string> = {
-  BORRADOR: "Borrador",
-  ACTIVO: "Activo",
-  COMPLETADO: "Completado",
-  ARCHIVADO: "Archivado",
-};
 
 export default function BloquesPage() {
   const router = useRouter();
@@ -72,7 +66,7 @@ export default function BloquesPage() {
   const resto = blocks?.filter((b) => b.estado !== "ACTIVO") ?? [];
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-lg flex-col gap-4 p-4">
+    <div className="mx-auto flex min-h-screen max-w-lg flex-col gap-4 p-4 pb-24">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <Link href="/hoy" className="text-sm text-muted underline">
@@ -90,7 +84,7 @@ export default function BloquesPage() {
       {[...activos, ...resto].map((b) => (
         <Card key={b.id}>
           <CardHeader>
-            <CardDescription>{ESTADO_LABEL[b.estado] ?? b.estado}</CardDescription>
+            <CardDescription>{BLOCK_ESTADO_LABEL[b.estado] ?? b.estado}</CardDescription>
             <CardTitle>{b.nombre}</CardTitle>
             <CardDescription>
               {b.fechaInicio.slice(0, 10)} → {b.fechaFin.slice(0, 10)} · {b.sessionTemplates.length} sesiones

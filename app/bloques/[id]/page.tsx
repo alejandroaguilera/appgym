@@ -13,6 +13,7 @@ import {
   type SessionTemplateFormState,
 } from "@/components/bloques/SessionTemplateEditor";
 import type { TemplateExerciseFormState } from "@/components/bloques/TemplateExerciseRow";
+import { BLOCK_ESTADO_LABEL } from "@/lib/format";
 
 interface WeekOverrideFormState {
   key: string;
@@ -193,9 +194,9 @@ export default function BlockEditorPage({ params }: PageProps) {
       </div>
 
       <div className="flex gap-2">
-        {["BORRADOR", "ACTIVO", "COMPLETADO", "ARCHIVADO"].map((e) => (
+        {(["BORRADOR", "ACTIVO", "COMPLETADO", "ARCHIVADO"] as const).map((e) => (
           <Chip key={e} selected={estado === e} onClick={() => setEstado(e)}>
-            {e}
+            {BLOCK_ESTADO_LABEL[e]}
           </Chip>
         ))}
       </div>
