@@ -227,7 +227,6 @@ export async function historial(
         peso_corporal_kg: s.pesoCorporalKg,
         notas: s.notas,
         series_de_trabajo: trabajo.length,
-        // Los ejercicios unilaterales cuentan doble: se registra un lado.
         volumen_lb: Math.round(kgALb(sumVolumenKg(noCalentamiento))),
         ...(incluirSeries
           ? {
@@ -238,8 +237,6 @@ export async function historial(
                 numero_serie: set.numeroSerie,
                 peso_lb: kgALb(set.pesoKg),
                 reps: set.reps,
-                // true = peso_lb y reps son de UN lado (convención del
-                // ejecutor para unilaterales); el volumen ya los cuenta doble.
                 unilateral: set.exercise.unilateral,
                 rir: set.rir,
                 // TRABAJO | CALENTAMIENTO | DROPSET (bajada de un drop set) | FALLO

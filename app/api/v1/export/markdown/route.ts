@@ -231,7 +231,7 @@ async function markdownResumenSemanal(atletaId: string, desde: Date, hasta: Date
       include: {
         setLogs: {
           where: { tipo: { not: "CALENTAMIENTO" } },
-          select: { pesoKg: true, reps: true, exercise: { select: { unilateral: true } } },
+          select: { pesoKg: true, reps: true },
         },
       },
     }),

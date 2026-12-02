@@ -24,13 +24,11 @@ function problema(mensaje: string) {
 const DIA = /^\d{4}-\d{2}-\d{2}$/;
 
 // Peso en LIBRAS y TOTAL (las dos mancuernas sumadas, o el valor de la placa).
-// La única excepción son los ejercicios unilaterales, que se registran y se
-// prescriben por lado. Se redondea al incremento real del equipo al guardarlo.
 const pesoLb = z
   .number()
   .positive()
   .describe(
-    "Peso objetivo en LIBRAS y TOTAL: en mancuernas es la suma de las dos (50 = 2 × 25 lb), en poleas y máquinas el valor de la placa. EXCEPCIÓN: en ejercicios con unilateral: true es el peso de UN lado, que es como Alejandro lo registra. Se redondea al incremento mínimo del equipo. Omítelo para que la app calcule la carga por doble progresión."
+    "Peso objetivo en LIBRAS. Pesos TOTALES siempre, también en unilaterales (suma de los dos lados). Se redondea al incremento mínimo del equipo. Omítelo para que la app calcule la carga por doble progresión."
   );
 
 const ejercicioPrescrito = z.object({
@@ -110,7 +108,7 @@ export function registerTools(server: McpServer): void {
     {
       title: "Historial crudo de un rango",
       description:
-        "Todo lo ocurrido entre dos fechas, en crudo y en una sola respuesta: los bloques con su prescripción (plantillas y prescripciones semanales: series, reps, RIR por serie, calentamientos, sustitutos, técnicas), las sesiones con todas sus series (peso, reps, RIR, tipo, reps_extra/segundos_extra, molestias) y su recuperacion_pct, los PRs, las métricas corporales, los ajustes semanales y las equivalencias de ejercicios decididas en el rango. Úsala para comparar lo prescrito contra lo ejecutado antes de decidir la progresión. Los cortes por semana, ejercicio o volumen los calculas tú. Filtra por fecha de inicio de sesión. Pesos de gimnasio en libras y totales, salvo en series con unilateral: true, donde peso y reps son de un lado. Métricas corporales en kg.",
+        "Todo lo ocurrido entre dos fechas, en crudo y en una sola respuesta: los bloques con su prescripción (plantillas y prescripciones semanales: series, reps, RIR por serie, calentamientos, sustitutos, técnicas), las sesiones con todas sus series (peso, reps, RIR, tipo, reps_extra/segundos_extra, molestias) y su recuperacion_pct, los PRs, las métricas corporales, los ajustes semanales y las equivalencias de ejercicios decididas en el rango. Úsala para comparar lo prescrito contra lo ejecutado antes de decidir la progresión. Los cortes por semana, ejercicio o volumen los calculas tú. Filtra por fecha de inicio de sesión. Pesos de gimnasio en libras. Pesos TOTALES siempre, también en unilaterales (suma de los dos lados). Métricas corporales en kg.",
       inputSchema: z.object({
         desde: z.string().regex(DIA, "Usa el formato YYYY-MM-DD").describe("Primer día del rango, inclusive (YYYY-MM-DD)."),
         hasta: z.string().regex(DIA, "Usa el formato YYYY-MM-DD").describe("Último día del rango, inclusive (YYYY-MM-DD)."),
@@ -152,7 +150,7 @@ export function registerTools(server: McpServer): void {
     {
       title: "Prescribir la semana que sigue",
       description:
-        "Escribe la prescripción de una semana del bloque activo: carga, series, reps, RIR (por serie si hace falta), calentamientos, sustitutos, descanso en rango, técnicas de intensidad, superseries y qué ejercicios entran o salen. Es la herramienta que usas cada semana después de revisar el progreso.\n\nLas sesiones que incluyas quedan definidas por completo para esa semana: la lista de ejercicios que mandes REEMPLAZA la de la plantilla —con todo: calentamientos, sustitutos, técnica y agrupación que no mandes NO se heredan— y la nota de cada ejercicio reemplaza la anterior (nunca se acumulan). Las sesiones que no menciones se quedan con el plan base del bloque.\n\nUn peso prescrito sustituye el cálculo automático de la app para esa semana; si lo omites, la app sigue calculando por doble progresión. Pesos en LIBRAS y TOTALES (por lado solo en ejercicios unilaterales).\n\nSolo acepta semanas sobre las que todavía no se ha entrenado. Llamarla dos veces sobre la misma semana deja un solo ajuste.",
+        "Escribe la prescripción de una semana del bloque activo: carga, series, reps, RIR (por serie si hace falta), calentamientos, sustitutos, descanso en rango, técnicas de intensidad, superseries y qué ejercicios entran o salen. Es la herramienta que usas cada semana después de revisar el progreso.\n\nLas sesiones que incluyas quedan definidas por completo para esa semana: la lista de ejercicios que mandes REEMPLAZA la de la plantilla —con todo: calentamientos, sustitutos, técnica y agrupación que no mandes NO se heredan— y la nota de cada ejercicio reemplaza la anterior (nunca se acumulan). Las sesiones que no menciones se quedan con el plan base del bloque.\n\nUn peso prescrito sustituye el cálculo automático de la app para esa semana; si lo omites, la app sigue calculando por doble progresión. Pesos TOTALES siempre, también en unilaterales (suma de los dos lados).\n\nSolo acepta semanas sobre las que todavía no se ha entrenado. Llamarla dos veces sobre la misma semana deja un solo ajuste.",
       inputSchema: z.object({
         numero_semana: z
           .number()

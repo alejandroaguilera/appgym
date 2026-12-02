@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
       _count: { select: { setLogs: { where: SET_DE_TRABAJO } } },
       setLogs: {
         where: SET_NO_CALENTAMIENTO,
-        select: { pesoKg: true, reps: true, exercise: { select: { unilateral: true } } },
+        select: { pesoKg: true, reps: true },
       },
     },
   });

@@ -10,12 +10,6 @@ import { displayWeight, displayStep, toKg, unitSuffix } from "@/lib/units";
 import { formatRirValor, unidadRepsCorta } from "@/lib/format";
 import type { TipoSet } from "@/lib/db/types";
 
-// En un ejercicio unilateral se registra el peso de UN lado (Bloque 4, §8.3).
-// Rotularlo evita la duda de "¿pongo 20 o 40?" a media serie.
-function etiquetaPeso(sufijo: string, unilateral?: boolean): string {
-  return unilateral ? `${sufijo} por lado` : sufijo;
-}
-
 // El RIR 0 se llama "al fallo", que es como lo escribe el programa.
 function RirChips({ value, onChange }: { value: number | null; onChange: (v: number) => void }) {
   return (
@@ -100,7 +94,6 @@ interface EditableSetFormProps {
   reps: number;
   rir: number | null;
   incrementoMinimoKg: number;
-  unilateral?: boolean;
   unidadReps?: "REPS" | "SEGUNDOS";
   onSave: (patch: { pesoKg: number; reps: number; rir: number | null }) => void;
   onDelete: () => void;
@@ -112,7 +105,6 @@ export function EditableSetForm({
   reps,
   rir,
   incrementoMinimoKg,
-  unilateral,
   unidadReps = "REPS",
   onSave,
   onDelete,
@@ -129,7 +121,7 @@ export function EditableSetForm({
     <div className="rounded-2xl border-2 border-primary bg-surface p-4">
       <div className="flex items-center justify-between gap-3">
         <Stepper
-          label={etiquetaPeso(unitSuffix(unidad), unilateral)}
+          label={unitSuffix(unidad)}
           value={displayWeight(localPesoKg, unidad)}
           step={displayStep(incrementoMinimoKg, unidad)}
           onChange={(v) => setLocalPesoKg(toKg(v, unidad))}
@@ -175,7 +167,6 @@ interface SetInputRowProps {
   reps: number;
   rir: number | null;
   incrementoMinimoKg: number;
-  unilateral?: boolean;
   unidadReps?: "REPS" | "SEGUNDOS";
   // Qué se está registrando: "Serie 2 de 2 · 20 reps · al fallo", o
   // "Bajada 1 de 2 · −25 %". Es donde se ve el rango y el RIR de ESTA serie
@@ -193,7 +184,6 @@ export function SetInputRow({
   reps,
   rir,
   incrementoMinimoKg,
-  unilateral,
   unidadReps = "REPS",
   encabezado,
   onPesoChange,
@@ -209,7 +199,7 @@ export function SetInputRow({
       {encabezado && <p className="mb-3 text-sm font-medium text-foreground">{encabezado}</p>}
       <div className="flex items-center justify-between gap-2">
         <Stepper
-          label={etiquetaPeso(unitSuffix(unidad), unilateral)}
+          label={unitSuffix(unidad)}
           value={displayWeight(pesoKg, unidad)}
           step={displayStep(incrementoMinimoKg, unidad)}
           onChange={(v) => onPesoChange(toKg(v, unidad))}

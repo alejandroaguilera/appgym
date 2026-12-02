@@ -19,9 +19,7 @@ export function displayWeight(kg: number, unidad: UnidadPeso): number {
 
 export function displayStep(incrementoMinimoKg: number, unidad: UnidadPeso): number {
   if (unidad === "LB") {
-    // El gym está en placas/mancuernas de 5 lb. Convertir el incremento en kg
-    // (2.5 kg → 5.5 lb, 5 kg → 11 lb) producía saltos que no existen en el rack.
-    return 5;
+    return displayWeight(incrementoMinimoKg, "LB");
   }
   return incrementoMinimoKg;
 }

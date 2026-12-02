@@ -125,7 +125,7 @@ export async function estado(atletaId: string) {
     regla_sesion_completada:
       "Una sesión cuenta solo si está COMPLETADA y tiene al menos una serie que no sea de calentamiento. Es la misma regla que usa la app en /api/today.",
     convencion_de_pesos:
-      "Pesos de gimnasio en LIBRAS y TOTALES (dos mancuernas sumadas), EXCEPTO en ejercicios unilaterales (unilateral: true): ahí el peso y las reps son de UN lado y el volumen se cuenta doble.",
+      "Cargas en LIBRAS. Pesos TOTALES siempre, también en unilaterales (suma de los dos lados).",
     // null = sin restricción: ajustar_semana y crear_bloque no advierten nada
     // por reps bajas. Alejandro la cambia en Perfil.
     restriccion_reps_min: usuario?.repsMinimasRestriccion ?? null,

@@ -9,7 +9,6 @@ interface CalentamientosPrescritosProps {
   // Los que faltan por hacer, ya con su carga calculada.
   pendientes: CalentamientoSugerido[];
   rangoTexto: string | null;
-  unilateral?: boolean;
   onRegistrar: (c: CalentamientoSugerido) => void;
   onSaltar: () => void;
 }
@@ -21,7 +20,6 @@ interface CalentamientosPrescritosProps {
 export function CalentamientosPrescritos({
   pendientes,
   rangoTexto,
-  unilateral,
   onRegistrar,
   onSaltar,
 }: CalentamientosPrescritosProps) {
@@ -49,7 +47,6 @@ export function CalentamientosPrescritos({
                 <>
                   {displayWeight(c.pesoKg, unidad)}
                   {unitSuffix(unidad)}
-                  {unilateral ? <span className="text-xs font-normal text-muted"> por lado</span> : null}
                 </>
               ) : (
                 <span className="text-sm font-normal text-muted">del peso de trabajo</span>

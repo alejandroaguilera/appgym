@@ -22,10 +22,19 @@ export function lbAKg(lb: number): number {
   return Math.round(lbToKg(lb) * 100) / 100;
 }
 
-// El incremento tal como lo ve el coach. Banda y peso corporal no tienen un
-// salto de carga: la columna guarda 5 lb sólo porque no admite null, y
-// reportar ese número invitaría a prescribir "+5 lb" en una plancha.
-export function incrementoLb(exercise: { equipo: string; incrementoMinimoKg: number }): number | null {
+const ejerciciosConLastre = new Set([
+  "Dominada agarre abierto",
+  "Dominada agarre cerrado",
+  "Hiperextensión a 45°",
+  "Crunch con peso",
+  "Curl nórdico",
+  "Nórdico inverso",
+  "Sissy squat",
+  "Fondos en paralelas, agarre cerrado",
+]);
+
+export function incrementoLb(exercise: { nombre: string; equipo: string; incrementoMinimoKg: number }): number | null {
+  if (ejerciciosConLastre.has(exercise.nombre)) return 5;
   if (exercise.equipo === "PESO_CORPORAL" || exercise.equipo === "BANDA") return null;
   return kgALb(exercise.incrementoMinimoKg);
 }

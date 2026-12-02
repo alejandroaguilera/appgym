@@ -103,7 +103,6 @@ export interface ExerciseContext {
   // ── Bloque 4 (Min-Max). Todo opcional: un contexto guardado en IndexedDB
   // antes de esta versión no trae ninguno de estos campos. ──
   videoUrl?: string | null;
-  // Se registra el peso y las reps de UN lado; el volumen cuenta doble.
   unilateral?: boolean;
   rirPorSerie?: number[];
   repsPorSerie?: { min: number; max: number }[];

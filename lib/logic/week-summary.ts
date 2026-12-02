@@ -98,7 +98,7 @@ export async function buildWeekSummary(
             molestiaFlag: true,
             molestiaZona: true,
             molestiaNivel1a10: true,
-            exercise: { select: { grupoMuscularPrimario: true, unilateral: true } },
+            exercise: { select: { grupoMuscularPrimario: true } },
           },
         },
       },
@@ -132,7 +132,7 @@ export async function buildWeekSummary(
       select: {
         setLogs: {
           where: SET_NO_CALENTAMIENTO,
-          select: { pesoKg: true, reps: true, exercise: { select: { unilateral: true } } },
+          select: { pesoKg: true, reps: true },
         },
       },
     });

@@ -156,7 +156,7 @@ export function AccordionExerciseItem({
   const esDelCoach = exercise.origen === "coach";
   const sugeridoTexto =
     exercise.objetivoHoy.pesoSugerido != null
-      ? `${esDelCoach ? "coach" : "sugerido"}: ${displayWeight(exercise.objetivoHoy.pesoSugerido, unidad)}${unitSuffix(unidad)}${exercise.unilateral ? "/lado" : ""}×${exercise.objetivoHoy.repsSugeridas ?? exercise.repsMin}`
+      ? `${esDelCoach ? "coach" : "sugerido"}: ${displayWeight(exercise.objetivoHoy.pesoSugerido, unidad)}${unitSuffix(unidad)}×${exercise.objetivoHoy.repsSugeridas ?? exercise.repsMin}`
       : null;
 
   const rirTexto = formatRir(exercise);
@@ -170,7 +170,6 @@ export function AccordionExerciseItem({
     `descanso ${formatDescanso(exercise.descansoSeg, exercise.descansoMaxSeg)}`,
     calentTexto,
     tecnica ? `+ ${TECNICA_INFO[tecnica].corto}` : null,
-    exercise.unilateral ? "por lado" : null,
   ].filter(Boolean);
 
   // ── Calentamientos prescritos ──
@@ -178,10 +177,13 @@ export function AccordionExerciseItem({
   // (ejercicio nuevo, sin historial) sobre el peso que el atleta ya puso en el
   // formulario. Dejan de ofrecerse en cuanto hay una serie de trabajo.
   const pesoBaseKg = exercise.objetivoHoy.pesoSugerido ?? (input.pesoKg > 0 ? input.pesoKg : null);
+  const [extras, setExtras] = useState(0);
+  const maximo = exercise.calentamientosMax ?? exercise.calentamientosMin ?? 0;
+  const elegidos = Math.min(maximo, (exercise.calentamientosMin ?? maximo) + extras);
   const calentamientosPendientes: CalentamientoSugerido[] =
     isCalentamiento || trabajo.length > 0
       ? []
-      : calentamientosSugeridos(exercise.calentamientosMax, pesoBaseKg, exercise.incrementoMinimoKg).slice(
+      : calentamientosSugeridos(elegidos, pesoBaseKg, exercise.incrementoMinimoKg).slice(
           calentamientos.length + (exercise.calentamientosSaltados ?? 0)
         );
 
@@ -321,10 +323,14 @@ export function AccordionExerciseItem({
 
             <DesempenoAnterior sets={exercise.desempenoAnterior} />
 
+            {!isCalentamiento && !trabajo.length && !exercise.calentamientosSaltados && elegidos < maximo && (
+              <button type="button" className="min-h-11 text-sm text-warning" onClick={() => setExtras(n => n + 1)}>
+                + calentamiento
+              </button>
+            )}
             <CalentamientosPrescritos
               pendientes={calentamientosPendientes}
               rangoTexto={calentTexto}
-              unilateral={exercise.unilateral}
               onRegistrar={(c) =>
                 onConfirmSet({ pesoKg: c.pesoKg ?? 0, reps: c.repsMin, rir: null }, "CALENTAMIENTO")
               }
@@ -346,7 +352,6 @@ export function AccordionExerciseItem({
                       reps={s.reps}
                       rir={s.rir}
                       incrementoMinimoKg={exercise.incrementoMinimoKg}
-                      unilateral={exercise.unilateral}
                       unidadReps={exercise.unidadReps}
                       onSave={(patch) => onSaveEditSet(s.id, patch)}
                       onDelete={() => onDeleteSet(s.id)}
@@ -399,7 +404,6 @@ export function AccordionExerciseItem({
                 reps={input.reps}
                 rir={input.rir}
                 incrementoMinimoKg={exercise.incrementoMinimoKg}
-                unilateral={exercise.unilateral}
                 unidadReps={exercise.unidadReps}
                 encabezado={encabezado}
                 onPesoChange={(v) => setInput((prev) => ({ ...prev, pesoKg: v }))}

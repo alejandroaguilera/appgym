@@ -147,7 +147,6 @@ export default function ResumenSesionPage({ params }: PageProps) {
                   <span className="shrink-0 text-sm font-semibold text-primary">
                     {displayWeight(ex.objetivoHoy.pesoSugerido, unidad)}
                     {unitSuffix(unidad)}
-                    {ex.unilateral ? "/lado" : ""}
                   </span>
                 )}
               </div>

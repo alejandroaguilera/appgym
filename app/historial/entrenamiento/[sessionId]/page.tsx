@@ -146,7 +146,6 @@ export default function HistorialDetallePage({ params }: PageProps) {
               <span className="font-semibold">{sets[0].exercise.nombre}</span>
               <span className="rounded-full bg-surface-raised px-2 py-0.5 text-[10px] capitalize text-muted">
                 {sets[0].exercise.grupoMuscularPrimario}
-                {sets[0].exercise.unilateral ? " · por lado" : ""}
               </span>
             </div>
             <div className="mt-1.5 flex flex-wrap gap-1.5">

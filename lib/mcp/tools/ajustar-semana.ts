@@ -304,7 +304,6 @@ async function leerSemana(block: BlockConPlantillas, numeroSemana: number, adver
           unidad_reps: i.unidadReps,
           rir_objetivo: i.rirObjetivo,
           peso_objetivo_lb: i.pesoObjetivoKg != null ? kgALb(i.pesoObjetivoKg) : null,
-          // En un ejercicio unilateral el peso es el de UN lado.
           unilateral: i.exercise.unilateral,
           descanso_seg: i.descansoSeg,
           ...salidaMinMax({ ...i, repsPorSerie: i.repsPorSerie }, nombres),

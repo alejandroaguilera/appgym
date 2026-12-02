@@ -406,3 +406,10 @@ teléfono; "Ya lo tengo" revoca todas las equivalencias permanentes del
 ejercicio; la doble progresión mide cada serie contra su RIR; un doble toque en
 Confirmar ya no duplica series; y los conteos de series del listado de
 historial y de `estado` dejaron de sumar calentamientos y bajadas.
+
+## 2026-12-02 — Pesos totales y calentamientos
+
+- El ejecutor, el historial y el MCP usan el peso total también en unilaterales. Una lateral de 40 lb × 8 aporta 320 lb. El salto de carga unilateral es de 10 lb.
+- Los calentamientos empiezan en el mínimo prescrito. «+ calentamiento» amplía el protocolo hasta el máximo y actualiza porcentajes y cargas.
+- El catálogo indica incrementos de 5 lb para los ocho ejercicios con lastre. Colgado pasivo sigue sin incremento.
+- La migración mueve las dos series confirmadas del Full Body del 25 de noviembre al jalón al pecho agarre ancho y recalcula los PRs de ambos ejercicios.

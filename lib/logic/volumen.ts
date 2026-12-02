@@ -21,15 +21,10 @@ export function esSerieDeTrabajo(tipo: string): boolean {
 export interface SetParaVolumen {
   pesoKg: number;
   reps: number;
-  // En un ejercicio unilateral se registra el peso de UN lado y las reps de
-  // UN lado, así que el trabajo real es el doble (Bloque 4, §8.3). Opcional
-  // para que un llamador que no cargó el ejercicio siga compilando — pero
-  // entonces cuenta sencillo, así que todo cálculo de volumen debe traerlo.
-  exercise?: { unilateral?: boolean | null } | null;
 }
 
 export function volumenSetKg(s: SetParaVolumen): number {
-  return s.pesoKg * s.reps * (s.exercise?.unilateral ? 2 : 1);
+  return s.pesoKg * s.reps;
 }
 
 export function sumVolumenKg(sets: SetParaVolumen[]): number {
@@ -37,7 +32,7 @@ export function sumVolumenKg(sets: SetParaVolumen[]): number {
 }
 
 interface SetConGrupo extends SetParaVolumen {
-  exercise: { grupoMuscularPrimario: string; unilateral?: boolean | null };
+  exercise: { grupoMuscularPrimario: string };
 }
 
 // Compartido por dashboard-stats (histórico total) y el resumen de

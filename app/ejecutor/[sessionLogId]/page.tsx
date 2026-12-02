@@ -12,7 +12,7 @@ import { MotivoSustitucionSheet } from "@/components/ejecutor/MotivoSustitucionS
 import type { EleccionEquivalencia } from "@/components/shared/EquivalenciaChat";
 import { guardarEquivalencia, type MotivoEquivalencia } from "@/lib/db/equivalencias";
 import { ajustarPorSerie, DROP_SET_MAX_BAJADAS } from "@/lib/logic/prescripcion";
-import { esSerieDeTrabajo } from "@/lib/logic/volumen";
+import { esSerieDeTrabajo, sumVolumenKg } from "@/lib/logic/volumen";
 import { SessionCloseSheet, type PRSummaryItem } from "@/components/ejecutor/SessionCloseSheet";
 import { DiscardSessionSheet } from "@/components/ejecutor/DiscardSessionSheet";
 import { Button } from "@/components/ui/button";
@@ -409,7 +409,7 @@ export default function EjecutorPage({ params }: PageProps) {
       // media vuelta). Esas series son de ESE ejercicio: su renglón se queda,
       // cerrado en lo que se hizo, y el sustituto entra debajo con las series
       // que faltan. Reemplazar el renglón las dejaba huérfanas: desaparecían
-      // de la pantalla y el volumen perdía su "por lado".
+      // de la pantalla.
       const restantes = Math.max(1, target.seriesObjetivo - hechas);
       const cerrado: ExerciseContext = {
         ...target,
@@ -542,12 +542,7 @@ export default function EjecutorPage({ params }: PageProps) {
 
   const summary = useMemo(() => {
     const nonWarmup = setLogs.filter((s) => s.tipo !== "CALENTAMIENTO");
-    const porId = new Map((context?.exercises ?? []).map((e) => [e.exerciseId, e]));
-    // Unilateral: se registró un lado, el trabajo real es el doble (§8.3).
-    const volumenTotalKg = nonWarmup.reduce(
-      (sum, s) => sum + s.pesoKg * s.reps * (porId.get(s.exerciseId)?.unilateral ? 2 : 1),
-      0
-    );
+    const volumenTotalKg = sumVolumenKg(nonWarmup);
     // Series de trabajo: las bajadas de un drop set suman volumen pero no son
     // una serie más del plan.
     const trabajo = setLogs.filter((s) => esSerieDeTrabajo(s.tipo));
@@ -564,7 +559,7 @@ export default function EjecutorPage({ params }: PageProps) {
       seriesCompletadas: trabajo.length,
       seriesPlaneadas,
     };
-  }, [setLogs, context, rutina, sessionLog, pausedMs]);
+  }, [setLogs, rutina, sessionLog, pausedMs]);
 
   async function handleFinalizar(recuperacionPct: number | null, nota: string) {
     if (!sessionLog) return;

@@ -51,7 +51,6 @@ export async function catalogoEjercicios(atletaId: string, args: { busqueda?: st
         grupos_secundarios: e.gruposSecundarios,
         patron_movimiento: e.patronMovimiento,
         equipo: e.equipo,
-        // true = el peso y las reps se registran y se prescriben por UN lado.
         unilateral: e.unilateral,
         // El salto de carga más chico que permite el equipo. Prescribir un peso
         // que no es múltiplo de esto es prescribir algo que no existe en el rack.
